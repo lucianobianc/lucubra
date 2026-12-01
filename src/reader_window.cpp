@@ -242,14 +242,14 @@ void ReaderWindow::createAnnotationTools()
         });
         return action;
     };
-    navigateAction_ = addTool(QStringLiteral("Navigate [Esc]"), PageCanvas::Tool::Navigate, ReaderIcon::Navigate, 0, 0);
+    navigateAction_ = addTool(QStringLiteral("Navigate [Esc]"), PageCanvas::Tool::Navigate, ReaderIcon::Navigate, 1, 0);
     navigateAction_->setChecked(true);
-    addTool(QStringLiteral("Highlight"), PageCanvas::Tool::Highlight, ReaderIcon::Highlight, 2, 0);
-    addTool(QStringLiteral("Draw"), PageCanvas::Tool::Ink, ReaderIcon::Draw, 2, 1);
-    addTool(QStringLiteral("Text"), PageCanvas::Tool::Text, ReaderIcon::Text, 2, 2);
-    addTool(QStringLiteral("Eraser"), PageCanvas::Tool::Eraser, ReaderIcon::Eraser, 2, 3);
+    addTool(QStringLiteral("Highlight"), PageCanvas::Tool::Highlight, ReaderIcon::Highlight, 1, 1);
+    addTool(QStringLiteral("Draw"), PageCanvas::Tool::Ink, ReaderIcon::Draw, 1, 2);
+    addTool(QStringLiteral("Text"), PageCanvas::Tool::Text, ReaderIcon::Text, 1, 3);
+    addTool(QStringLiteral("Eraser"), PageCanvas::Tool::Eraser, ReaderIcon::Eraser, 1, 4);
     auto *color = new QAction(QStringLiteral("Color…"), this);
-    addButton(color, ReaderIcon::Color, 3, 0);
+    addButton(color, ReaderIcon::Color, 2, 0);
     annotationActions_.append(color);
     connect(color, &QAction::triggered, this, [this] {
         annotationMenu_->hide();
@@ -268,7 +268,7 @@ void ReaderWindow::createAnnotationTools()
     strokeSelector_->setToolTip(QStringLiteral("Stroke thickness"));
     strokeSelector_->setIconSize(QSize(24, 24));
     strokeSelector_->setCurrentIndex(1);
-    layout->addWidget(strokeSelector_, 3, 1, 1, 2);
+    layout->addWidget(strokeSelector_, 2, 1, 1, 2);
     connect(strokeSelector_, &QComboBox::currentIndexChanged, this, [this](int index) {
         view_->setPenWidth(index == 0 ? 0.002 : index == 1 ? 0.004 : 0.008);
         const auto name = strokeSelector_->itemData(index, Qt::AccessibleTextRole).toString();
@@ -278,19 +278,15 @@ void ReaderWindow::createAnnotationTools()
     auto *undoAction = new QAction(QStringLiteral("Undo"), this);
     undoAction->setShortcut(QKeySequence::Undo);
     addAction(undoAction);
-    addButton(undoAction, ReaderIcon::Undo, 3, 3);
+    addButton(undoAction, ReaderIcon::Undo, 2, 3);
     annotationActions_.append(undoAction);
     connect(undoAction, &QAction::triggered, this, [this] { annotationMenu_->hide(); undo(); });
     auto *save = new QAction(QStringLiteral("Save"), this);
     save->setShortcut(QKeySequence::Save);
     addAction(save);
-    addButton(save, ReaderIcon::Save, 3, 4);
+    addButton(save, ReaderIcon::Save, 2, 4);
     annotationActions_.append(save);
     connect(save, &QAction::triggered, this, [this] { annotationMenu_->hide(); saveAnnotations(true); });
-    readingModeIcon_ = new QLabel(body);
-    readingModeIcon_->setAlignment(Qt::AlignCenter);
-    readingModeIcon_->setToolTip(QStringLiteral("Reading mode"));
-    layout->addWidget(readingModeIcon_, 1, 0);
     themeSelector_ = new QComboBox(body);
     themeSelector_->setObjectName("readingTheme");
     for (const auto &name : {QStringLiteral("Light"), QStringLiteral("Dark"), QStringLiteral("Sepia"), QStringLiteral("Burgundy")}) {
@@ -302,13 +298,13 @@ void ReaderWindow::createAnnotationTools()
     themeSelector_->setAccessibleName(QStringLiteral("Reading mode"));
     themeSelector_->setToolTip(QStringLiteral("Reading mode"));
     themeSelector_->setIconSize(QSize(24, 24));
-    layout->addWidget(themeSelector_, 1, 1, 1, 2);
+    layout->addWidget(themeSelector_, 0, 3);
     connect(themeSelector_, &QComboBox::currentIndexChanged, this, &ReaderWindow::applyTheme);
     auto *outline = outlineDock_->toggleViewAction();
     outline->setText(QStringLiteral("Outline [Tab]"));
-    addButton(recentsAction_, ReaderIcon::Recents, 0, 1);
-    addButton(outline, ReaderIcon::Outline, 0, 2);
-    addButton(twoPageAction_, ReaderIcon::TwoPages, 0, 3);
+    addButton(recentsAction_, ReaderIcon::Recents, 0, 0);
+    addButton(outline, ReaderIcon::Outline, 0, 1);
+    addButton(twoPageAction_, ReaderIcon::TwoPages, 0, 2);
     addButton(helpAction_, ReaderIcon::Help, 0, 4);
     auto *contents = new QWidgetAction(annotationMenu_);
     contents->setDefaultWidget(body);
@@ -331,7 +327,6 @@ void ReaderWindow::applyTheme(int index)
     const auto modeName = themeSelector_->itemData(index, Qt::AccessibleTextRole).toString();
     themeSelector_->setToolTip(modeName);
     themeSelector_->setAccessibleDescription(modeName);
-    readingModeIcon_->setToolTip(modeName);
     if (index == 0) {
         setPalette(QPalette{});
         annotationMenu_->setPalette(QPalette{});
@@ -363,7 +358,6 @@ void ReaderWindow::updateToolIcons(QColor foreground)
     for (int i = 0; i < 4; ++i) themeSelector_->setItemIcon(i, readerIcon(modes[i], foreground));
     const ReaderIcon strokes[] = {ReaderIcon::ThinStroke, ReaderIcon::MediumStroke, ReaderIcon::ThickStroke};
     for (int i = 0; i < 3; ++i) strokeSelector_->setItemIcon(i, readerIcon(strokes[i], foreground));
-    readingModeIcon_->setPixmap(readerIcon(modes[readingTheme_], foreground).pixmap(24, 24));
 }
 
 void ReaderWindow::openFilePicker()

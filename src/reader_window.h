@@ -66,7 +66,6 @@ private:
     QComboBox *strokeSelector_;
     QVector<QAction *> annotationActions_;
     QVector<QPair<QAction *, ReaderIcon>> iconActions_;
-    QLabel *readingModeIcon_;
     QColor annotationColor_ = QColor("#e5b93f");
     int readingTheme_ = 0;
     QLineEdit *command_;
