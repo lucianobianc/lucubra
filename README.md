@@ -6,7 +6,7 @@ reading themes, and annotations.
 ## Download
 
 Get the Windows x64 ZIP, Debian 13 amd64 package, Linux x86_64 AppImage, or
-source archive from [GitHub Releases](https://github.com/lucianobianc/pdf_reader/releases).
+source archive from [GitHub Releases](https://github.com/lucianobianc/lucubra/releases).
 
 On Windows, extract the ZIP and run `lucubra.exe`. On Debian, install the
 `.deb` with `sudo apt install ./lucubra_0.1.0_amd64.deb`. On Linux, make the
