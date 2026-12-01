@@ -20,6 +20,7 @@ defaults:
 
 concurrency:
   group: release-packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   source:
@@ -77,7 +78,7 @@ jobs:
           dpkg-deb --info "$package"
           apt-get install -y "$package"
           desktop-file-validate /usr/share/applications/nightreader.desktop
-          test "$(QT_QPA_PLATFORM=offscreen /usr/bin/nightreader --version)" = "nightreader $VERSION"
+          test "$(QT_QPA_PLATFORM=offscreen /usr/bin/nightreader --version)" = "Nightreader $VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: release-deb
@@ -107,8 +108,8 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           image="./dist/nightreader-$VERSION-x86_64.AppImage"
-          test "$(QT_QPA_PLATFORM=offscreen "$image" --version)" = "nightreader $VERSION"
-          test "$(QT_QPA_PLATFORM=xcb xvfb-run -a "$image" --version)" = "nightreader $VERSION"
+          test "$(QT_QPA_PLATFORM=offscreen "$image" --version)" = "Nightreader $VERSION"
+          test "$(QT_QPA_PLATFORM=xcb xvfb-run -a "$image" --version)" = "Nightreader $VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: release-appimage
@@ -152,7 +153,7 @@ jobs:
           Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
           $env:QT_QPA_PLATFORM = "offscreen"
           $version = & (Join-Path $extracted "Nightreader/nightreader.exe") --version
-          if ($LASTEXITCODE -ne 0 -or $version -ne "nightreader $env:VERSION") {
+          if ($LASTEXITCODE -ne 0 -or $version -cne "Nightreader $env:VERSION") {
             throw "The packaged Nightreader did not start or reported the wrong version."
           }
       - uses: actions/upload-artifact@v4
