@@ -1,0 +1,30 @@
+#pragma once
+#include <QMainWindow>
+
+class ReaderWindow;
+class QStackedWidget;
+class QTabBar;
+
+class TabbedReaderWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    explicit TabbedReaderWindow(QWidget *parent = nullptr);
+    bool openDocument(const QString &path);
+protected:
+    void closeEvent(QCloseEvent *event) override;
+private:
+    friend class ReaderWindow;
+    int tabCount() const;
+    int currentTab() const;
+    bool isCurrent(const ReaderWindow *reader) const;
+    ReaderWindow *readerAt(int index) const;
+    void selectTab(int index);
+    void closeTab(int index);
+    void toggleTabBar();
+    void updateTabBar();
+    void showWelcome();
+
+    QTabBar *bar_;
+    QStackedWidget *readers_;
+    bool tabBarEnabled_ = true;
+};

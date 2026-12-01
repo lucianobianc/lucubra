@@ -1,4 +1,4 @@
-#include "reader_window.h"
+#include "tabbed_reader_window.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QIcon>
@@ -15,10 +15,10 @@ int main(int argc, char **argv)
     parser.setApplicationDescription("A PDF reader with vi navigation and separate annotations.");
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addPositionalArgument("pdf", "PDF document to open.", "[pdf]");
+    parser.addPositionalArgument("pdf", "PDF documents to open.", "[pdf...]");
     parser.process(app);
-    ReaderWindow window;
+    TabbedReaderWindow window;
     window.show();
-    if (!parser.positionalArguments().isEmpty()) window.openDocument(parser.positionalArguments().first());
+    for (const auto &path : parser.positionalArguments()) window.openDocument(path);
     return app.exec();
 }

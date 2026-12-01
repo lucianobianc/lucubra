@@ -2,6 +2,7 @@
 #include "document.h"
 #include "page_canvas.h"
 #include "reader_window.h"
+#include "tabbed_reader_window.h"
 #include <QAction>
 #include <QAbstractButton>
 #include <QComboBox>
@@ -27,6 +28,8 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStatusBar>
+#include <QStackedWidget>
+#include <QTabBar>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -673,6 +676,122 @@ private slots:
         QVERIFY(menu->isVisible());
         QTest::keyClick(menu, Qt::Key_Escape);
         QVERIFY(!menu->isVisible());
+    }
+    void multiplePdfTabsKeepTheirState() {
+        const auto second = directory_.filePath("The second PDF has a deliberately long title.pdf");
+        const auto third = directory_.filePath("third-tab.pdf");
+        QVERIFY(QFile::copy(pdf_, second));
+        QVERIFY(QFile::copy(pdf_, third));
+        TabbedReaderWindow window;
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+        auto *bar = window.findChild<QTabBar *>("documentTabs");
+        auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+        const auto active = [stack] { return qobject_cast<ReaderWindow *>(stack->currentWidget()); };
+        QVERIFY(window.openDocument(pdf_));
+        auto *first = active();
+        QVERIFY(bar->isHidden());
+        command(*first, "2");
+        command(*first, "theme sepia");
+        auto *firstView = first->findChild<DocumentView *>();
+        QTest::keyClicks(firstView, "+r");
+        const QSize rotatedSize = firstView->pageCanvas(1)->size();
+        const auto firstPalette = first->palette();
+
+        command(*first, QStringLiteral("open \"%1\"").arg(second));
+        auto *secondReader = active();
+        QVERIFY(secondReader != first);
+        QCOMPARE(bar->count(), 2);
+        QVERIFY(bar->isVisible());
+        QCOMPARE(bar->tabToolTip(1), QFileInfo(second).fileName());
+        QCOMPARE(bar->tabText(1).size(), 28);
+        QVERIFY(bar->tabText(1).startsWith("2: "));
+        QVERIFY(window.openDocument(third));
+        QCOMPARE(bar->currentIndex(), 2);
+
+        auto *thirdView = active()->findChild<DocumentView *>();
+        QTest::keyClick(thirdView, Qt::Key_Tab, Qt::ShiftModifier);
+        QVERIFY(bar->isHidden());
+        QTest::keyClick(thirdView, Qt::Key_1, Qt::AltModifier);
+        QCOMPARE(active(), first);
+        QCOMPARE(first->currentPage(), 1);
+        QCOMPARE(firstView->pageCanvas(1)->size(), rotatedSize);
+        QCOMPARE(first->palette(), firstPalette);
+        QVERIFY(bar->isHidden());
+        QTest::keyClick(firstView, Qt::Key_Tab, Qt::ShiftModifier);
+        QVERIFY(bar->isVisible());
+
+        QVERIFY(window.openDocument(second));
+        QCOMPARE(bar->count(), 3);
+        QCOMPARE(active(), secondReader);
+        command(*secondReader, "tab 1");
+        QCOMPARE(active(), first);
+        command(*first, "tabclose 2");
+        QCOMPARE(bar->count(), 2);
+        QCOMPARE(active(), first);
+        QCOMPARE(bar->tabText(1), QString("2: third-tab.pdf"));
+        QTest::keyClicks(firstView, "x");
+        QCOMPARE(bar->count(), 1);
+        QCOMPARE(bar->tabToolTip(0), QFileInfo(third).fileName());
+        QVERIFY(bar->isHidden());
+        command(*active(), "tabclose");
+        QCOMPARE(bar->count(), 0);
+        QVERIFY(active()->findChild<QListWidget *>("welcomeRecentList")->isVisible());
+        command(*active(), "q");
+        QVERIFY(!window.isVisible());
+    }
+    void tabShortcutsAndUnsavedAnnotations() {
+        TabbedReaderWindow window;
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+        auto *bar = window.findChild<QTabBar *>("documentTabs");
+        auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+        QString firstPath;
+        for (int i = 1; i <= 10; ++i) {
+            const auto path = directory_.filePath(QStringLiteral("tab-%1.pdf").arg(i));
+            QVERIFY(QFile::copy(pdf_, path));
+            QVERIFY(window.openDocument(path));
+            if (i == 1) firstPath = path;
+        }
+        QTest::keyClick(&window, Qt::Key_1, Qt::AltModifier);
+        QCOMPARE(bar->currentIndex(), 0);
+        auto *first = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        QVERIFY(QDir().mkdir(firstPath + ".nightreader.json"));
+        action(*first, "Highlight")->trigger();
+        drag(*first->findChild<DocumentView *>()->pageCanvas(0), {50, 70}, {150, 140});
+
+        QTest::keyClick(&window, Qt::Key_0, Qt::AltModifier);
+        QCOMPARE(bar->currentIndex(), 9);
+        auto *button = bar->tabButton(9, QTabBar::RightSide);
+        if (!button) button = bar->tabButton(9, QTabBar::LeftSide);
+        QVERIFY(button);
+        QTest::mouseClick(button, Qt::LeftButton);
+        QCOMPARE(bar->count(), 9);
+        QCOMPARE(bar->currentIndex(), 8);
+
+        bool warned = false;
+        QTimer::singleShot(0, [&] {
+            auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!prompt) return;
+            warned = prompt->text().contains("tab-1.pdf");
+            prompt->button(QMessageBox::Cancel)->click();
+        });
+        QVERIFY(!window.close());
+        QVERIFY(warned);
+        QCOMPARE(bar->count(), 9);
+        QCOMPARE(stack->currentWidget(), first);
+
+        window.activateWindow();
+        QApplication::processEvents();
+        QTimer::singleShot(0, [] {
+            if (auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+                prompt->button(QMessageBox::Discard)->click();
+        });
+        QTest::keyClicks(first->findChild<DocumentView *>(), "x");
+        QCOMPARE(bar->count(), 8);
+        QCOMPARE(bar->tabToolTip(0), QString("tab-2.pdf"));
     }
     void selectAndCopyPdfText() {
         Document document;

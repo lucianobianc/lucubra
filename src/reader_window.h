@@ -16,6 +16,7 @@ class QStackedWidget;
 class QMenu;
 class QComboBox;
 class QTreeWidget;
+class TabbedReaderWindow;
 
 class ReaderWindow : public QMainWindow {
     Q_OBJECT
@@ -27,6 +28,10 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
 private:
+    friend class TabbedReaderWindow;
+    ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showWelcome);
+    bool loadDocument(const QString &path);
+    void focusReader();
     void createActions();
     void createAnnotationTools();
     void createWelcomePage();
@@ -53,6 +58,7 @@ private:
     bool moveChapter(bool forward);
     void commandError(const QString &message);
     Document document_;
+    TabbedReaderWindow *tabs_ = nullptr;
     AnnotationStore annotations_;
     QVector<Chapter> chapters_;
     DocumentView *view_;

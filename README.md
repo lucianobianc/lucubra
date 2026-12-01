@@ -80,6 +80,9 @@ to find the application.
 | `Ctrl+C` | Copy selected PDF text |
 | `Ctrl+S` | Save annotations |
 | `Ctrl+Z` | Undo an annotation change |
+| `Alt+1`–`Alt+9`, `Alt+0` | Switch to tab 1–9 or tab 10 |
+| `Shift+Tab` | Hide or show the tab bar when multiple PDFs are open |
+| `x` | Close the current PDF tab |
 | `?` | Show help |
 
 Pages appear one below the other, so you can see the end of one and the beginning
@@ -102,6 +105,13 @@ with `:recents`. In either list, use `j` and `k` to move down and up, or press
 its number after `:` and press Enter. Double-click a file or press Enter on the
 selected row to open it from the dialog. Esc closes the dialog.
 
+Each PDF opens in its own tab and keeps its place and view settings. Opening
+an already open PDF activates its tab. The bar appears at the top when at
+least two tabs are open. Click a title to switch or its × to close. The
+numbered titles show up to 25 characters, with the full title on hover. Tab
+shortcuts also work with the bar hidden. Closing the last tab returns to
+recent PDFs.
+
 The outline sidebar opens automatically only when the PDF has an outline.
 Chapters follow the first level of the document outline. From within a chapter,
 `H` returns to its beginning; press it again to reach the preceding chapter.
@@ -121,6 +131,8 @@ Page and chapter numbers start at 1.
 | `:o`, `:open` | Open the file picker |
 | `:o document.pdf`, `:open document.pdf` | Open a PDF by path |
 | `:recents` | Choose a recently opened PDF |
+| `:tab 3` | Switch to tab 3 |
+| `:tabclose`, `:tabclose 3` | Close the current tab or tab 3 |
 | `:single`, `:double` | Switch to single-page or two-page view |
 | `:rotate`, `:rotate right` | Rotate the document view 90° clockwise |
 | `:rotate left` | Rotate the document view 90° counterclockwise |

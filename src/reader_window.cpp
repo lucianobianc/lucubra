@@ -1,4 +1,5 @@
 #include "reader_window.h"
+#include "tabbed_reader_window.h"
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
@@ -72,8 +73,14 @@ bool handleRecentNavigation(QListWidget *list, const QString &text)
 }
 }
 
-ReaderWindow::ReaderWindow(QWidget *parent) : QMainWindow(parent)
+ReaderWindow::ReaderWindow(QWidget *parent) : ReaderWindow(parent, nullptr, true)
 {
+}
+
+ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showWelcome)
+    : QMainWindow(parent), tabs_(tabs)
+{
+    if (tabs_) setWindowFlags(Qt::Widget);
     setWindowTitle(QStringLiteral("Nightreader — PDF reader"));
     resize(1100, 800);
     view_ = new DocumentView(this);
@@ -100,7 +107,7 @@ ReaderWindow::ReaderWindow(QWidget *parent) : QMainWindow(parent)
     });
     createActions();
     createAnnotationTools();
-    createWelcomePage();
+    if (showWelcome) createWelcomePage();
     command_ = new QLineEdit(this);
     command_->setObjectName("pageCommand");
     command_->setPlaceholderText(QStringLiteral(":page 123 · :chapter 3 · :c to list chapters · Esc to cancel"));
@@ -177,6 +184,9 @@ Use <code>:open "file path.pdf"</code> to open by path. <code>:o</code> works to
 <li><code>:recents</code> lists recent PDFs. Use <b>j</b> and <b>k</b> to move,
 <b>Enter</b> to open, <b>1–9</b> for direct access, or <code>:1</code> through <code>:15</code> followed by Enter.
 These shortcuts also work on the start screen.</li>
+<li>Each PDF opens in a tab. Use <b>Alt+1–9</b>, <b>Alt+0</b> for tab 10, or <code>:tab 12</code>
+to switch. <b>Shift+Tab</b> hides or shows the tab bar. Press <b>x</b> or use
+<code>:tabclose</code> to close the active tab, or use <code>:tabclose 3</code> to close tab 3.</li>
 <li>Type <b>:</b> to enter a command, <b>Tab</b> to complete or cycle through matches,
 <b>Enter</b> to run it, and <b>Esc</b> to cancel. <code>:q</code> or <code>:quit</code> closes the reader.</li>
 </ul>
@@ -373,6 +383,12 @@ void ReaderWindow::updateToolIcons(QColor foreground)
 void ReaderWindow::openFilePicker()
 {
     annotationMenu_->hide();
+    if (tabs_) {
+        const auto paths = QFileDialog::getOpenFileNames(this, QStringLiteral("Open PDF"), {},
+            QStringLiteral("PDF documents (*.pdf)"));
+        for (const auto &path : paths) openDocument(path);
+        return;
+    }
     const auto path = QFileDialog::getOpenFileName(this, QStringLiteral("Open PDF"), {}, QStringLiteral("PDF documents (*.pdf)"));
     if (!path.isEmpty()) openDocument(path);
 }
@@ -493,7 +509,7 @@ void ReaderWindow::showRecentFiles()
     });
     list->setFocus();
     dialog.exec();
-    if (document_.pageCount() > 0) view_->setFocus();
+    if (!tabs_ || tabs_->isCurrent(this)) focusReader();
 }
 
 void ReaderWindow::rememberRecentFile(const QString &path)
@@ -505,6 +521,11 @@ void ReaderWindow::rememberRecentFile(const QString &path)
 }
 
 bool ReaderWindow::openDocument(const QString &path)
+{
+    return tabs_ ? tabs_->openDocument(path) : loadDocument(path);
+}
+
+bool ReaderWindow::loadDocument(const QString &path)
 {
     if (!confirmUnsavedChanges()) return false;
     QString error;
@@ -528,6 +549,14 @@ bool ReaderWindow::openDocument(const QString &path)
     showPage(0);
     rememberRecentFile(document_.path());
     return true;
+}
+
+void ReaderWindow::focusReader()
+{
+    pendingG_.invalidate();
+    if (command_->isVisible()) command_->setFocus();
+    else if (document_.pageCount() > 0) view_->setFocus();
+    else if (welcomeRecentList_) welcomeRecentList_->setFocus();
 }
 
 void ReaderWindow::populateOutline()
@@ -608,7 +637,7 @@ bool ReaderWindow::confirmUnsavedChanges()
     saveAnnotations();
     if (!dirty_) return true;
     return QMessageBox::warning(this, QStringLiteral("Unsaved annotations"),
-        QStringLiteral("The annotation file could not be saved. Discard changes?"),
+        QStringLiteral("Could not save annotations for %1. Discard changes?").arg(QFileInfo(document_.path()).fileName()),
         QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Discard;
 }
 
@@ -729,7 +758,7 @@ void ReaderWindow::completeCommand()
     QStringList candidates;
     if (!completingArgument) {
         candidates = {"chapter", "double", "help", "open", "page", "quit",
-            "recents", "rotate", "save", "single", "theme", "wq", "write"};
+            "recents", "rotate", "save", "single", "tab", "tabclose", "theme", "wq", "write"};
     } else {
         const auto name = match.captured(2);
         if (name == "rotate") candidates = {"right", "left"};
@@ -759,6 +788,22 @@ void ReaderWindow::executeCommand()
     const qsizetype separator = value.indexOf(QRegularExpression("\\s"));
     const QString name = separator < 0 ? value : value.left(separator);
     const QString argument = separator < 0 ? QString{} : value.mid(separator).trimmed();
+    if (tabs_ && (name == "tab" || name == "tabclose")) {
+        const bool closing = name == "tabclose";
+        const int number = closing && argument.isEmpty() ? tabs_->currentTab() + 1 : argument.toInt();
+        if (tabs_->tabCount() == 0) {
+            commandError(QStringLiteral("No PDF tabs are open."));
+            return;
+        }
+        if (number < 1 || number > tabs_->tabCount()) {
+            commandError(QStringLiteral("Enter a tab number from 1 to %1.").arg(tabs_->tabCount()));
+            return;
+        }
+        command_->hide();
+        if (closing) tabs_->closeTab(number - 1);
+        else tabs_->selectTab(number - 1);
+        return;
+    }
     if (document_.pageCount() == 0 && welcomeRecentList_) {
         bool isNumber = false;
         const int number = value.toInt(&isNumber);
@@ -823,14 +868,14 @@ void ReaderWindow::executeCommand()
             return;
         }
         command_->hide();
-        if (name == "wq") close();
+        if (name == "wq") window()->close();
         else statusBar()->showMessage(QStringLiteral("Annotations saved."), 3000);
         return;
     }
     if (name == "q" || name == "quit") {
         if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :q or :quit")); return; }
         command_->hide();
-        close();
+        window()->close();
         return;
     }
     if (name == "h" || name == "help") {
@@ -902,7 +947,8 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         }
         return QMainWindow::eventFilter(object, event);
     }
-    if (!isActiveWindow()) return QMainWindow::eventFilter(object, event);
+    if (!window()->isActiveWindow() || (tabs_ && !tabs_->isCurrent(this)))
+        return QMainWindow::eventFilter(object, event);
     if (key->key() == Qt::Key_Escape) {
         if (auto *popup = QApplication::activePopupWidget(); popup && popup != annotationMenu_) return false;
         annotationMenu_->hide();
@@ -914,11 +960,28 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         return true;
     }
     if (QApplication::activePopupWidget()) return false;
+    if (tabs_) {
+        const auto modifiers = key->modifiers() & ~Qt::KeypadModifier;
+        if (modifiers == Qt::AltModifier && key->key() >= Qt::Key_0 && key->key() <= Qt::Key_9) {
+            const int digit = key->key() - Qt::Key_0;
+            tabs_->selectTab(digit == 0 ? 9 : digit - 1);
+            return true;
+        }
+        if (!modified && (key->key() == Qt::Key_Backtab ||
+                (key->key() == Qt::Key_Tab && modifiers == Qt::ShiftModifier))) {
+            if (!key->isAutoRepeat()) tabs_->toggleTabBar();
+            return true;
+        }
+    }
     if (object == command_ && key->key() == Qt::Key_Tab && key->modifiers() == Qt::NoModifier) {
         completeCommand();
         return true;
     }
     if (editing || modified) return false;
+    if (tabs_ && key->text() == "x" && tabs_->tabCount() > 0) {
+        if (!key->isAutoRepeat()) tabs_->closeTab(tabs_->currentTab());
+        return true;
+    }
     if (welcomeRecentList_ && welcomeRecentList_->isVisible() && handleRecentNavigation(welcomeRecentList_, key->text()))
         return true;
     const QString text = key->text();
