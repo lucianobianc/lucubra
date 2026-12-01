@@ -26,6 +26,7 @@
 #include <QMenu>
 #include <QFrame>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QToolButton>
 #include <QWidgetAction>
 #include <QSignalBlocker>
@@ -303,6 +304,8 @@ void ReaderWindow::openFilePicker()
 void ReaderWindow::populateRecentList(QListWidget *list, const QStringList &paths)
 {
     list->setSpacing(3);
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setTextElideMode(Qt::ElideMiddle);
     for (const auto &path : paths) {
         const QFileInfo file(path);
         auto *item = new QListWidgetItem(file.fileName() + '\n' + QDir::toNativeSeparators(file.absolutePath()), list);
@@ -315,12 +318,14 @@ void ReaderWindow::populateRecentList(QListWidget *list, const QStringList &path
 void ReaderWindow::createWelcomePage()
 {
     auto *page = new QWidget(centralPages_);
-    auto *layout = new QVBoxLayout(page);
+    auto *layout = new QHBoxLayout(page);
     layout->setContentsMargins(24, 32, 24, 24);
     auto *panel = new QWidget(page);
     panel->setMaximumWidth(680);
     panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    layout->addWidget(panel, 1, Qt::AlignHCenter);
+    layout->addStretch();
+    layout->addWidget(panel, 1);
+    layout->addStretch();
     auto *content = new QVBoxLayout(panel);
     auto *open = new QToolButton(panel);
     open->setDefaultAction(openAction_);

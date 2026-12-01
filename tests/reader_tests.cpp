@@ -686,6 +686,15 @@ private slots:
         activate(window);
         auto *welcome = window.findChild<QListWidget *>("welcomeRecentList");
         QVERIFY(welcome && welcome->isVisible());
+        window.resize(1600, 800);
+        QApplication::processEvents();
+        const int wideList = welcome->width();
+        QVERIFY(wideList >= 640);
+        QVERIFY(std::abs(welcome->mapTo(&window, welcome->rect().center()).x() - window.rect().center().x()) <= 1);
+        window.resize(540, 600);
+        QApplication::processEvents();
+        QVERIFY(welcome->width() < wideList);
+        QVERIFY(welcome->width() >= window.width() - 80);
         QCOMPARE(welcome->count(), 3);
         QCOMPARE(welcome->item(1)->data(Qt::UserRole).toString(), pdf_);
         QVERIFY(welcome->item(1)->text().contains(directory_.path()));
