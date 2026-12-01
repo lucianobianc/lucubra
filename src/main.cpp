@@ -7,7 +7,7 @@ int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
     QApplication::setApplicationName("Nightreader");
-    QApplication::setApplicationVersion("0.1.0");
+    QApplication::setApplicationVersion(QStringLiteral(NIGHTREADER_VERSION));
     QApplication::setOrganizationName("Nightreader");
     QApplication::setDesktopFileName("nightreader");
     QApplication::setWindowIcon(QIcon::fromTheme("nightreader", QIcon(":/icons/nightreader.png")));

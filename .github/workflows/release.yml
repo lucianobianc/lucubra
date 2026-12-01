@@ -1,0 +1,198 @@
+name: Release packages
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - '.github/workflows/release.yml'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'resources/nightreader.desktop.in'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-packages-${{ github.ref }}
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version
+        id: version
+        run: |
+          version=$(sed -nE 's/^project\(nightreader VERSION ([0-9]+\.[0-9]+\.[0-9]+) .*/\1/p' CMakeLists.txt)
+          test -n "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME must match CMake version v$version." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Archive and validate source
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          archive="dist/nightreader-$VERSION-source.tar.gz"
+          git archive --format=tar.gz --prefix="nightreader-$VERSION/" -o "$archive" HEAD
+          tar -xOzf "$archive" "nightreader-$VERSION/CMakeLists.txt" | cmp CMakeLists.txt -
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-source
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  deb:
+    needs: source
+    runs-on: ubuntu-24.04
+    container: debian:13
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - name: Install Debian build dependencies
+        run: |
+          apt-get update
+          apt-get install -y ca-certificates git build-essential cmake ninja-build pkg-config \
+            qt6-base-dev qt6-qpa-plugins libpoppler-qt6-dev dpkg-dev desktop-file-utils
+      - uses: actions/checkout@v4
+      - name: Build, test and package
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+          cpack --config build/CPackConfig.cmake -G DEB -B dist
+      - name: Check installed package
+        run: |
+          package="./dist/nightreader_${VERSION}_amd64.deb"
+          dpkg-deb --info "$package"
+          apt-get install -y "$package"
+          desktop-file-validate /usr/share/applications/nightreader.desktop
+          test "$(QT_QPA_PLATFORM=offscreen /usr/bin/nightreader --version)" = "nightreader $VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+  appimage:
+    needs: source
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install AppImage build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config qt6-base-dev \
+            libpoppler-qt6-dev qt6-qpa-plugins libxcb-cursor0 desktop-file-utils xvfb xauth
+      - name: Build and package
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build build --parallel 2
+          mkdir -p dist
+          bash cmake/PackageAppImage.sh build "$PWD/dist/nightreader-$VERSION-x86_64.AppImage"
+      - name: Check AppImage startup
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          image="./dist/nightreader-$VERSION-x86_64.AppImage"
+          test "$(QT_QPA_PLATFORM=offscreen "$image" --version)" = "nightreader $VERSION"
+          test "$(QT_QPA_PLATFORM=xcb xvfb-run -a "$image" --version)" = "nightreader $VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  windows:
+    needs: source
+    runs-on: windows-2022
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-poppler-qt6
+      - name: Build and package
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build build --parallel 2
+          bash cmake/PackageWindows.sh build/nightreader.exe dist/windows/Nightreader
+          cd dist/windows
+          cmake -E tar cf "../nightreader-$VERSION-windows-x64.zip" --format=zip Nightreader
+      - name: Check ZIP startup without MSYS2 on PATH
+        shell: pwsh
+        run: |
+          $archive = "dist/nightreader-$env:VERSION-windows-x64.zip"
+          $extracted = Join-Path $env:RUNNER_TEMP "nightreader-smoke"
+          Expand-Archive -Path $archive -DestinationPath $extracted
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $version = & (Join-Path $extracted "Nightreader/nightreader.exe") --version
+          if ($LASTEXITCODE -ne 0 -or $version -ne "nightreader $env:VERSION") {
+            throw "The packaged Nightreader did not start or reported the wrong version."
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: [source, deb, appimage, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Attach packages to draft release
+        run: |
+          assets=(
+            "dist/nightreader-$VERSION-source.tar.gz"
+            "dist/nightreader-$VERSION-windows-x64.zip"
+            "dist/nightreader_${VERSION}_amd64.deb"
+            "dist/nightreader-$VERSION-x86_64.AppImage"
+          )
+          for asset in "${assets[@]}"; do test -s "$asset"; done
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            if [[ "$draft" != true ]]; then
+              echo "Release $GITHUB_REF_NAME is already published." >&2
+              exit 1
+            fi
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag --draft \
+              --title "Nightreader $VERSION" --generate-notes
+          fi
