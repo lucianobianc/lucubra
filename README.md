@@ -1,5 +1,7 @@
 # Lucubra
 
+<img width="1269" height="1016" alt="image" src="https://github.com/user-attachments/assets/1eba0745-e9b7-4299-a3ab-5c7eada30c52" />
+
 A desktop PDF reader with Vim-style controls, tabs, text search and selection,
 reading themes, and annotations.
 
