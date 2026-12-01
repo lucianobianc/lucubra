@@ -814,10 +814,11 @@ private slots:
         auto *welcome = window.findChild<QListWidget *>("welcomeRecentList");
         QVERIFY(welcome->hasFocus());
         QVERIFY(welcome->item(14)->text().startsWith("15. recent-15.pdf"));
-        QTest::keyClicks(welcome, "jjk");
+        welcome->clearFocus();
+        QTest::keyClicks(&window, "jjk");
         QCOMPARE(welcome->currentRow(), 1);
-        QTest::keyClicks(welcome, "9");
-        QVERIFY(window.windowTitle().startsWith("recent-9.pdf"));
+        QTest::keyClicks(&window, "1");
+        QVERIFY(window.windowTitle().startsWith("recent-1.pdf"));
 
         QSettings().setValue("recentFiles", paths);
         bool enteredIndex = false;
@@ -827,9 +828,9 @@ private slots:
             auto *list = dialog->findChild<QListWidget *>("recentFilesList");
             auto *index = dialog->findChild<QLineEdit *>("recentFileIndex");
             if (list && index) {
-                QTest::keyClicks(list, "jk:");
+                QTest::keyClicks(dialog, "jjk:");
                 QApplication::processEvents();
-                enteredIndex = index->isVisible() && index->hasFocus();
+                enteredIndex = list->currentRow() == 1 && index->isVisible() && index->hasFocus();
                 if (enteredIndex) {
                     QTest::keyClicks(index, "15");
                     QTest::keyClick(index, Qt::Key_Return);
@@ -841,6 +842,12 @@ private slots:
         QVERIFY(window.windowTitle().startsWith("recent-15.pdf"));
         command(window, "2");
         QCOMPARE(window.currentPage(), 1);
+
+        QSettings().setValue("recentFiles", paths);
+        ReaderWindow second;
+        activate(second);
+        QTest::keyClicks(&second, "2");
+        QVERIFY(second.windowTitle().startsWith("recent-2.pdf"));
 
         QSettings().setValue("recentFiles", paths);
         ReaderWindow startup;
@@ -907,7 +914,7 @@ private slots:
 
         auto *view = window.findChild<DocumentView *>();
         auto *menu = window.findChild<QMenu *>("annotationMenu");
-        for (const auto &label : {QStringLiteral("Open PDF…"), QStringLiteral("Open recent…")}) {
+        {
             auto *canvas = view->pageCanvas(0);
             const QPoint point(100, 100);
             QContextMenuEvent context(QContextMenuEvent::Mouse, point, canvas->mapToGlobal(point));
@@ -915,15 +922,16 @@ private slots:
             QApplication::processEvents();
             QVERIFY(menu->isVisible());
             QToolButton *target = nullptr;
-            for (auto *button : menu->findChildren<QToolButton *>())
-                if (button->defaultAction()->text() == label) target = button;
+            for (auto *button : menu->findChildren<QToolButton *>()) {
+                QVERIFY(button->defaultAction()->text() != "Open PDF…");
+                if (button->defaultAction()->text() == "Open recent…") target = button;
+            }
             QVERIFY(target);
             bool sawDialog = false;
             QTimer::singleShot(0, [&] {
                 auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
                 if (!dialog) return;
-                sawDialog = label == "Open PDF…" ? qobject_cast<QFileDialog *>(dialog) != nullptr :
-                    dialog->objectName() == "recentFilesDialog";
+                sawDialog = dialog->objectName() == "recentFilesDialog";
                 QTest::keyClick(dialog, Qt::Key_Escape);
                 if (dialog->isVisible()) dialog->reject();
             });

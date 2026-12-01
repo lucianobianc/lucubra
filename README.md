@@ -90,8 +90,8 @@ continuous rows of 2–3, 4–5, and so on. Use **Two-page view** in the right-c
 toolbox or switch with `1` and `2`.
 
 Start Nightreader without a PDF to see the most recently opened files. Click a
-file to reopen it, or choose **Open PDF…** to browse. While reading, right-click
-a page for **Open PDF…** and **Open recent…**. The recent-files dialog also opens
+file to reopen it, or use Ctrl+O to browse. While reading, right-click
+a page for **Open recent…**. The recent-files dialog also opens
 with `:recents`. In either list, use `j` and `k` to move down and up, or press
 `1`–`9` to open a numbered entry immediately. For any entry through 15, type
 its number after `:` and press Enter. Double-click a file or press Enter on the

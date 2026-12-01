@@ -73,7 +73,6 @@ private:
     qsizetype completionPrefixEnd_ = -1;
     QLabel *position_;
     QAction *navigateAction_;
-    QAction *openAction_;
     QAction *recentsAction_;
     QAction *twoPageAction_;
     QAction *helpAction_;

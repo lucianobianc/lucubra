@@ -53,43 +53,21 @@ void openRecentNumber(QListWidget *list, int number)
     emit list->itemActivated(list->currentItem());
 }
 
-bool isRecentNavigationKey(const QString &text)
+bool handleRecentNavigation(QListWidget *list, const QString &text)
 {
-    return text == "j" || text == "k" || (text.size() == 1 && text >= "1" && text <= "9");
-}
-
-class RecentFilesList : public QListWidget {
-public:
-    explicit RecentFilesList(QWidget *parent) : QListWidget(parent) {}
-
-    void setIndexInput(QLineEdit *input) { indexInput_ = input; }
-
-protected:
-    void keyPressEvent(QKeyEvent *event) override
-    {
-        const auto text = event->text();
-        if (!(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
-            if (text == "j" || text == "k") {
-                if (count() > 0) setCurrentRow(std::clamp(currentRow() + (text == "j" ? 1 : -1), 0, count() - 1));
-                return;
-            }
-            if (isRecentNavigationKey(text)) {
-                openRecentNumber(this, text.toInt());
-                return;
-            }
-            if (text == ":" && indexInput_ && count() > 0) {
-                indexInput_->clear();
-                indexInput_->show();
-                indexInput_->setFocus();
-                return;
-            }
+    if (text == "j" || text == "k") {
+        if (list->count() > 0) {
+            list->setFocus();
+            list->setCurrentRow(std::clamp(list->currentRow() + (text == "j" ? 1 : -1), 0, list->count() - 1));
         }
-        QListWidget::keyPressEvent(event);
+        return true;
     }
-
-private:
-    QLineEdit *indexInput_ = nullptr;
-};
+    if (text.size() == 1 && text >= "1" && text <= "9") {
+        openRecentNumber(list, text.toInt());
+        return true;
+    }
+    return false;
+}
 }
 
 ReaderWindow::ReaderWindow(QWidget *parent) : QMainWindow(parent)
@@ -162,10 +140,10 @@ ReaderWindow::ReaderWindow(QWidget *parent) : QMainWindow(parent)
 
 void ReaderWindow::createActions()
 {
-    openAction_ = new QAction(QStringLiteral("Open PDF…"), this);
-    openAction_->setShortcut(QKeySequence::Open);
-    addAction(openAction_);
-    connect(openAction_, &QAction::triggered, this, &ReaderWindow::openFilePicker);
+    auto *open = new QAction(QStringLiteral("Open PDF…"), this);
+    open->setShortcut(QKeySequence::Open);
+    addAction(open);
+    connect(open, &QAction::triggered, this, &ReaderWindow::openFilePicker);
     recentsAction_ = new QAction(QStringLiteral("Open recent…"), this);
     connect(recentsAction_, &QAction::triggered, this, &ReaderWindow::showRecentFiles);
     twoPageAction_ = new QAction(QStringLiteral("Two-page view"), this);
@@ -300,9 +278,8 @@ void ReaderWindow::createAnnotationTools()
     outline->setText(QStringLiteral("Outline [Tab]"));
     addButton(outline, ReaderIcon::Outline, 2, 3);
     addButton(helpAction_, ReaderIcon::Help, 2, 4);
-    addButton(openAction_, ReaderIcon::Open, 3, 0, 2)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    addButton(recentsAction_, ReaderIcon::Recents, 3, 2, 3)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    addButton(twoPageAction_, ReaderIcon::TwoPages, 4, 0, 5)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    addButton(recentsAction_, ReaderIcon::Recents, 3, 0, 2)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    addButton(twoPageAction_, ReaderIcon::TwoPages, 3, 2, 3)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     auto *contents = new QWidgetAction(annotationMenu_);
     contents->setDefaultWidget(body);
     annotationMenu_->addAction(contents);
@@ -393,10 +370,6 @@ void ReaderWindow::createWelcomePage()
     layout->addWidget(panel, 1);
     layout->addStretch();
     auto *content = new QVBoxLayout(panel);
-    auto *open = new QToolButton(panel);
-    open->setDefaultAction(openAction_);
-    open->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    content->addWidget(open, 0, Qt::AlignLeft);
     auto *title = new QLabel(QStringLiteral("Recent PDFs"), panel);
     auto headingFont = title->font();
     headingFont.setBold(true);
@@ -408,7 +381,7 @@ void ReaderWindow::createWelcomePage()
         content->addWidget(new QLabel(QStringLiteral("No recently opened PDFs."), panel));
         content->addStretch();
     } else {
-        auto *list = new RecentFilesList(panel);
+        auto *list = new QListWidget(panel);
         welcomeRecentList_ = list;
         list->setObjectName("welcomeRecentList");
         list->setAccessibleName(title->text());
@@ -433,7 +406,7 @@ void ReaderWindow::showRecentFiles()
     dialog.setWindowTitle(QStringLiteral("Recent PDFs"));
     dialog.resize(600, 420);
     auto *layout = new QVBoxLayout(&dialog);
-    auto *list = new RecentFilesList(&dialog);
+    auto *list = new QListWidget(&dialog);
     list->setObjectName("recentFilesList");
     list->setAccessibleName(dialog.windowTitle());
     populateRecentList(list, recentFiles());
@@ -453,7 +426,6 @@ void ReaderWindow::showRecentFiles()
     indexInput->setAccessibleName(indexHint);
     indexInput->hide();
     layout->addWidget(indexInput);
-    list->setIndexInput(indexInput);
     connect(indexInput, &QLineEdit::returnPressed, &dialog, [indexInput, list, status, indexHint] {
         const int number = indexInput->text().toInt();
         if (number < 1 || number > list->count()) {
@@ -877,9 +849,26 @@ void ReaderWindow::executeCommand()
 
 bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
 {
-    if (event->type() != QEvent::KeyPress || !isActiveWindow() || QApplication::activeModalWidget())
+    if (event->type() != QEvent::KeyPress)
         return QMainWindow::eventFilter(object, event);
     auto *key = static_cast<QKeyEvent *>(event);
+    const bool editing = qobject_cast<QLineEdit *>(object) || qobject_cast<QLineEdit *>(QApplication::focusWidget());
+    const bool modified = key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+    if (auto *modal = QApplication::activeModalWidget()) {
+        if (modal->parentWidget() == this && modal->objectName() == "recentFilesDialog" && !editing && !modified) {
+            auto *list = modal->findChild<QListWidget *>("recentFilesList");
+            if (handleRecentNavigation(list, key->text())) return true;
+            if (key->text() == ":" && list->count() > 0) {
+                auto *index = modal->findChild<QLineEdit *>("recentFileIndex");
+                index->clear();
+                index->show();
+                index->setFocus();
+                return true;
+            }
+        }
+        return QMainWindow::eventFilter(object, event);
+    }
+    if (!isActiveWindow()) return QMainWindow::eventFilter(object, event);
     if (key->key() == Qt::Key_Escape) {
         if (auto *popup = QApplication::activePopupWidget(); popup && popup != annotationMenu_) return false;
         annotationMenu_->hide();
@@ -890,14 +879,13 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         return true;
     }
     if (QApplication::activePopupWidget()) return false;
-    if (object == welcomeRecentList_ && isRecentNavigationKey(key->text())) return false;
     if (object == command_ && key->key() == Qt::Key_Tab && key->modifiers() == Qt::NoModifier) {
         completeCommand();
         return true;
     }
-    if (qobject_cast<QLineEdit *>(QApplication::focusWidget()) ||
-        key->modifiers().testFlag(Qt::ControlModifier) || key->modifiers().testFlag(Qt::AltModifier) ||
-        key->modifiers().testFlag(Qt::MetaModifier)) return false;
+    if (editing || modified) return false;
+    if (welcomeRecentList_ && welcomeRecentList_->isVisible() && handleRecentNavigation(welcomeRecentList_, key->text()))
+        return true;
     const QString text = key->text();
     // Check shifted keys before lowercase commands. Some platforms deliver
     // lowercase event text with Shift, so also inspect the physical key code.
