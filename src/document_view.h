@@ -15,6 +15,7 @@ public:
     void setDocument(const Document *document);
     void goToPage(int page, bool bottom = false);
     void setZoom(double zoom);
+    void setTwoPageView(bool enabled);
     void setTheme(PageCanvas::Theme theme);
     void setTool(PageCanvas::Tool tool);
     void setColor(QColor color);
@@ -36,6 +37,7 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
 private:
     void layoutPages();
+    void revealPageHorizontally(const PageCanvas *canvas);
     void updateVisiblePages();
     void updateCurrentPage();
     void setCurrentPage(int page);
@@ -52,4 +54,5 @@ private:
     double penWidth_ = 0.004;
     int currentPage_ = -1;
     bool positioning_ = false;
+    bool twoPageView_ = false;
 };

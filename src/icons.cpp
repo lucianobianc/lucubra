@@ -69,6 +69,10 @@ void drawIcon(QPainter &painter, ReaderIcon icon, QColor foreground)
         painter.drawEllipse(QRectF(12, 12, 10, 10));
         painter.drawPolyline(QPolygonF{{17, 14}, {17, 17}, {19, 17}});
         break;
+    case ReaderIcon::TwoPages:
+        painter.drawRect(QRectF(3, 5, 9, 14));
+        painter.drawRect(QRectF(12, 5, 9, 14));
+        break;
     case ReaderIcon::Help:
         painter.drawEllipse(QRectF(3, 3, 18, 18));
         painter.drawArc(QRectF(9, 6, 6, 7), 0, 180 * 16);

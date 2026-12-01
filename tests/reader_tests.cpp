@@ -630,7 +630,7 @@ private slots:
         for (auto *button : menu->findChildren<QToolButton *>()) {
             QVERIFY(!button->icon().isNull());
             const auto label = button->defaultAction()->text();
-            QCOMPARE(button->toolButtonStyle(), label.startsWith("Open ") ?
+            QCOMPARE(button->toolButtonStyle(), label.startsWith("Open ") || label == "Two-page view" ?
                 Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
             QVERIFY(!button->accessibleName().isEmpty());
             QVERIFY(!button->toolTip().isEmpty());
@@ -673,6 +673,54 @@ private slots:
         QVERIFY(menu->isVisible());
         QTest::keyClick(menu, Qt::Key_Escape);
         QVERIFY(!menu->isVisible());
+    }
+    void twoPageViewWithCover() {
+        const auto path = directory_.filePath("spreads.pdf");
+        QList<QByteArray> objects = {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R 7 0 R 8 0 R] /Count 6 >>"
+        };
+        for (int height : {720, 850, 600, 700, 800, 650})
+            objects.append("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 " +
+                QByteArray::number(height) + "] /Resources << >> >>");
+        QVERIFY(writePdf(path, objects));
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(path));
+        auto *view = window.findChild<DocumentView *>();
+        auto *toggle = action(window, "Two-page view");
+        QVERIFY(toggle);
+        QVERIFY(!toggle->isChecked());
+        command(window, "3");
+        QCOMPARE(window.currentPage(), 2);
+        QTest::keyClicks(view, "2");
+        QVERIFY(toggle->isChecked());
+        QCOMPARE(window.currentPage(), 2);
+        auto *cover = view->pageCanvas(0);
+        auto *left = view->pageCanvas(1);
+        auto *right = view->pageCanvas(2);
+        auto *last = view->pageCanvas(5);
+        QVERIFY(cover->y() + cover->height() < left->y());
+        QCOMPARE(left->y(), right->y());
+        QVERIFY(left->x() + left->width() < right->x());
+        QCOMPARE(cover->x(), last->x());
+        QVERIFY(view->pageCanvas(3)->y() > left->y() + left->height());
+        QCOMPARE(view->pageCanvas(3)->y(), view->pageCanvas(4)->y());
+        QVERIFY(last->y() > view->pageCanvas(4)->y() + view->pageCanvas(4)->height());
+        QVERIFY(view->viewport()->rect().intersects(QRect(right->mapTo(view->viewport(), QPoint{}), right->size())));
+        command(window, "2");
+        QCOMPARE(window.currentPage(), 1);
+        command(window, "single");
+        QVERIFY(!toggle->isChecked());
+        QVERIFY(left->y() < right->y());
+        command(window, "double");
+        QVERIFY(toggle->isChecked());
+        QTest::keyClicks(view, "1");
+        QVERIFY(!toggle->isChecked());
+        toggle->trigger();
+        QVERIFY(toggle->isChecked());
+        QCOMPARE(left->y(), right->y());
+        QCOMPARE(window.currentPage(), 1);
     }
     void recentFilesFromWelcomeCommandAndToolbox() {
         QSettings().clear();

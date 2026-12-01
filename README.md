@@ -74,6 +74,7 @@ to find the application.
 | `t` | Cycle through reading modes |
 | `Esc` | Cancel a command or return to navigation |
 | `+`, `-`, Ctrl + mouse wheel | Zoom in / out (50–600%) |
+| `1`, `2` | Switch to single-page or two-page view |
 | `Ctrl+O` | Open a PDF |
 | `Ctrl+S` | Save annotations |
 | `Ctrl+Z` | Undo an annotation change |
@@ -82,6 +83,10 @@ to find the application.
 Pages appear one below the other, so you can see the end of one and the beginning
 of the next together. Use the mouse wheel or `j`/`k` to scroll continuously.
 `J` and `K` jump to the next or previous page.
+
+In two-page view, the cover stays on its own and the remaining pages appear in
+continuous rows of 2–3, 4–5, and so on. Use **Two-page view** in the right-click
+toolbox or switch with `1` and `2`.
 
 Start Nightreader without a PDF to see the most recently opened files. Click a
 file to reopen it, or choose **Open PDF…** to browse. While reading, right-click
@@ -105,6 +110,7 @@ Page and chapter numbers start at 1.
 | `:o`, `:open` | Open the file picker |
 | `:o document.pdf`, `:open document.pdf` | Open a PDF by path |
 | `:recents` | Choose a recently opened PDF |
+| `:single`, `:double` | Switch to single-page or two-page view |
 | `:s`, `:save`, `:w`, `:write` | Save annotations |
 | `:wq` | Save annotations and close the reader |
 | `:q`, `:quit` | Close the reader |

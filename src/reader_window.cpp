@@ -120,6 +120,10 @@ void ReaderWindow::createActions()
     connect(openAction_, &QAction::triggered, this, &ReaderWindow::openFilePicker);
     recentsAction_ = new QAction(QStringLiteral("Open recent…"), this);
     connect(recentsAction_, &QAction::triggered, this, &ReaderWindow::showRecentFiles);
+    twoPageAction_ = new QAction(QStringLiteral("Two-page view"), this);
+    twoPageAction_->setCheckable(true);
+    connect(twoPageAction_, &QAction::toggled, view_, &DocumentView::setTwoPageView);
+    connect(twoPageAction_, &QAction::triggered, this, [this] { annotationMenu_->hide(); });
     helpAction_ = new QAction(QStringLiteral("Help [?]"), this);
     addAction(helpAction_);
     connect(helpAction_, &QAction::triggered, this, [this] {
@@ -132,6 +136,7 @@ void ReaderWindow::createActions()
                ":c next / :c prev: next/previous chapter\n"
                ":o or :open [path]: open PDF · :q or :quit: close the reader\n"
                ":recents: choose a recently opened PDF\n"
+               "1 or :single: single-page view · 2 or :double: two-page view\n"
                ":s/:save or :w/:write: save annotations · :wq: save and quit\n"
                ":h or :help: help · :t or :theme [light|dark|sepia|burgundy]: reading mode\n"
                "t: cycle reading modes · Tab: toggle outline\n"
@@ -248,6 +253,7 @@ void ReaderWindow::createAnnotationTools()
     addButton(helpAction_, ReaderIcon::Help, 2, 4);
     addButton(openAction_, ReaderIcon::Open, 3, 0, 2)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     addButton(recentsAction_, ReaderIcon::Recents, 3, 2, 3)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    addButton(twoPageAction_, ReaderIcon::TwoPages, 4, 0, 5)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     auto *contents = new QWidgetAction(annotationMenu_);
     contents->setDefaultWidget(body);
     annotationMenu_->addAction(contents);
@@ -639,6 +645,16 @@ void ReaderWindow::executeCommand()
     const qsizetype separator = value.indexOf(QRegularExpression("\\s"));
     const QString name = separator < 0 ? value : value.left(separator);
     const QString argument = separator < 0 ? QString{} : value.mid(separator).trimmed();
+    if (name == "single" || name == "double") {
+        if (!argument.isEmpty()) {
+            commandError(QStringLiteral("Usage: :single or :double"));
+            return;
+        }
+        command_->hide();
+        twoPageAction_->setChecked(name == "double");
+        if (document_.pageCount() > 0) view_->setFocus();
+        return;
+    }
     if (name == "recents") {
         if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :recents")); return; }
         command_->hide();
@@ -781,6 +797,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     else if (text == ":") { command_->setText(":"); command_->show(); command_->setFocus(); }
     else if (text == "+" || text == "=") setZoom(zoom_ + DocumentView::ZoomStep);
     else if (text == "-") setZoom(zoom_ - DocumentView::ZoomStep);
+    else if (text == "1" || text == "2") twoPageAction_->setChecked(text == "2");
     else if (text == "a") showAnnotationTools(scroll_->viewport()->mapToGlobal(scroll_->viewport()->rect().center()));
     else if (text == "t") applyTheme((readingTheme_ + 1) % 4);
     else if (key->key() == Qt::Key_Tab) {

@@ -65,18 +65,38 @@ void DocumentView::setDocument(const Document *document)
 
 void DocumentView::layoutPages()
 {
+    struct Row {
+        int first;
+        int count;
+        int width;
+        int height;
+    };
+    QVector<Row> rows;
     int widest = 0;
     for (int i = 0; i < pages_.size(); ++i) {
         // Keep the requested page scale even if rendering reaches its pixel limit.
         const QSize size = Document::displaySize(pageSizes_[i], zoom_);
         pages_[i]->preparePage(i, size);
-        widest = std::max(widest, size.width());
+        if (twoPageView_ && i >= 2 && i % 2 == 0) {
+            auto &row = rows.last();
+            ++row.count;
+            row.width += PageGap + size.width();
+            row.height = std::max(row.height, size.height());
+        } else {
+            rows.append({i, 1, size.width(), size.height()});
+        }
+        widest = std::max(widest, rows.last().width);
     }
     int top = PageMargin;
-    for (auto *canvas : pages_) {
-        canvas->move(PageMargin + (widest - canvas->width()) / 2, top);
-        canvas->show();
-        top += canvas->height() + PageGap;
+    for (const auto &row : rows) {
+        int left = PageMargin + (widest - row.width) / 2;
+        for (int i = row.first; i < row.first + row.count; ++i) {
+            auto *canvas = pages_[i];
+            canvas->move(left, top);
+            canvas->show();
+            left += canvas->width() + PageGap;
+        }
+        top += row.height + PageGap;
     }
     pagesWidget_->setFixedSize(std::max(1, widest + 2 * PageMargin),
         std::max(1, top - PageGap + PageMargin));
@@ -92,12 +112,40 @@ void DocumentView::goToPage(int page, bool bottom)
     auto *canvas = pageCanvas(page);
     if (!canvas) return;
     positioning_ = true;
-    const int top = bottom ? canvas->y() + canvas->height() + PageMargin - viewport()->height() : canvas->y();
+    int top = canvas->y();
+    if (bottom)
+        top = page == pages_.size() - 1 ? verticalScrollBar()->maximum() :
+            top + canvas->height() + PageMargin - viewport()->height();
     verticalScrollBar()->setValue(top);
+    if (twoPageView_) revealPageHorizontally(canvas);
     positioning_ = false;
     setCurrentPage(page);
     updateVisiblePages();
     setFocus();
+}
+
+void DocumentView::revealPageHorizontally(const PageCanvas *canvas)
+{
+    auto *bar = horizontalScrollBar();
+    const int left = canvas->x();
+    const int rightAligned = left + canvas->width() - viewport()->width();
+    const auto [minimum, maximum] = std::minmax(left, rightAligned);
+    bar->setValue(std::clamp(bar->value(), minimum, maximum));
+}
+
+void DocumentView::setTwoPageView(bool enabled)
+{
+    if (twoPageView_ == enabled) return;
+    twoPageView_ = enabled;
+    const auto *anchor = pageCanvas(currentPage_);
+    if (!anchor) return;
+    const int offset = verticalScrollBar()->value() - anchor->y();
+    positioning_ = true;
+    layoutPages();
+    verticalScrollBar()->setValue(anchor->y() + offset);
+    revealPageHorizontally(anchor);
+    positioning_ = false;
+    updateVisiblePages();
 }
 
 void DocumentView::setZoom(double zoom)
@@ -112,6 +160,7 @@ void DocumentView::setZoom(double zoom)
     layoutPages();
     if (anchor) verticalScrollBar()->setValue(qRound(anchor->y() + relativeTop * anchor->height()));
     horizontalScrollBar()->setValue(qRound(horizontalFraction * horizontalScrollBar()->maximum()));
+    if (anchor && twoPageView_) revealPageHorizontally(anchor);
     positioning_ = false;
     updateVisiblePages();
 }
@@ -164,7 +213,11 @@ void DocumentView::updateCurrentPage()
     for (int i = 0; i < pages_.size(); ++i) {
         const auto *canvas = pages_[i];
         const int visibleHeight = std::min(bottom, canvas->y() + canvas->height()) - std::max(top, canvas->y());
-        if (visibleHeight > bestHeight) { bestPage = i; bestHeight = visibleHeight; }
+        if (visibleHeight > bestHeight ||
+            (twoPageView_ && visibleHeight > 0 && visibleHeight == bestHeight && i == currentPage_)) {
+            bestPage = i;
+            bestHeight = visibleHeight;
+        }
     }
     if (bestPage >= 0) setCurrentPage(bestPage);
 }

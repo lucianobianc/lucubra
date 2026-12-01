@@ -72,6 +72,7 @@ private:
     QAction *navigateAction_;
     QAction *openAction_;
     QAction *recentsAction_;
+    QAction *twoPageAction_;
     QAction *helpAction_;
     int page_ = 0;
     double zoom_ = 1.0;
