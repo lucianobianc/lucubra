@@ -14,10 +14,23 @@ AppImage executable and run it.
 
 ## Use
 
-Open a PDF with Ctrl+O or `:open`. Press `?` for the full shortcut guide, or
-right-click a page for the toolbox. Annotations are saved alongside the PDF
-in a `.lucubra.json` file.
-Existing Nightreader annotations and recent files are carried over.
+| Command or shortcut | Action |
+| --- | --- |
+| `Ctrl+O`, `:open` | Open the file picker. Use `:open path` to open a PDF directly. |
+| `:recents` | List recently opened PDFs. |
+| `h` / `j` / `k` / `l` | Scroll left, down, up, or right. |
+| `J` / `K`, `:12` | Go to the next page, previous page, or page 12. |
+| `/`, then `n` / `p` | Find text, then go to the next or previous match. |
+| `Tab` | Toggle the outline while reading or autocomplete in the command field. |
+| `+` / `-`, Ctrl + mouse wheel | Zoom in or out. |
+| `1` / `2`, `r` / `R`, `t` | Switch page layout, rotate, or cycle reading themes. |
+| `Alt+1`–`Alt+9`, `:tab 3` | Switch PDF tabs. |
+| `x`, `:q` | Close the current PDF tab or quit Lucubra. |
+| `Ctrl+C`, `Ctrl+S` | Copy selected text or save annotations. |
+| Right-click, `?` | Open the toolbox or show the full shortcut guide. |
+
+Annotations are saved alongside the PDF in a `.lucubra.json` file. Existing
+Nightreader annotations and recent files are carried over.
 
 ## Build
 
