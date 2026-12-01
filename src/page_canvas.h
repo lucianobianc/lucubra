@@ -26,6 +26,8 @@ public:
     void setTextGlyphs(QVector<TextGlyph> glyphs);
     void clearTextSelection();
     QString selectedText() const;
+    void setSearchHighlight(QRectF bounds);
+    QRectF mapPageRect(QRectF bounds) const;
     static QImage applyTheme(const QImage &source, Theme theme);
 signals:
     void pageActivated(int page);
@@ -42,12 +44,14 @@ private:
     void eraseAt(QPointF point);
     QPointF normalized(const QPointF &point) const;
     QTransform pageTransform() const;
+    QRectF pagePixels(QRectF bounds) const;
     int nearestGlyph(QPointF point, double maximumDistance) const;
     void extendTextSelection(QPointF point);
     void paintAnnotation(QPainter &painter, const Annotation &mark) const;
     QImage original_, display_;
     QVector<Annotation> marks_;
     QVector<TextGlyph> glyphs_;
+    QRectF searchHighlight_;
     QPointF selectionStart_;
     int selectionAnchor_ = -1;
     int selectionEnd_ = -1;

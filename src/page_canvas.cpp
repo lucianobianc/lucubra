@@ -80,6 +80,22 @@ void PageCanvas::setTool(Tool tool)
 
 void PageCanvas::setAnnotations(QVector<Annotation> marks) { marks_ = std::move(marks); update(); }
 
+void PageCanvas::setSearchHighlight(QRectF bounds)
+{
+    searchHighlight_ = bounds;
+    update();
+}
+
+QRectF PageCanvas::pagePixels(QRectF bounds) const
+{
+    return QTransform::fromScale(pageSize_.width(), pageSize_.height()).mapRect(bounds);
+}
+
+QRectF PageCanvas::mapPageRect(QRectF bounds) const
+{
+    return pageTransform().mapRect(pagePixels(bounds));
+}
+
 void PageCanvas::setTextGlyphs(QVector<TextGlyph> glyphs)
 {
     glyphs_ = std::move(glyphs);
@@ -168,6 +184,12 @@ void PageCanvas::paintEvent(QPaintEvent *)
     else painter.drawImage(pageRect, display_);
     for (const auto &mark : marks_) paintAnnotation(painter, mark);
     if (drawing_) paintAnnotation(painter, draft_);
+    if (!searchHighlight_.isEmpty()) {
+        const QRectF match = pagePixels(searchHighlight_);
+        painter.fillRect(match, QColor(255, 190, 50, 125));
+        painter.setPen(QColor(204, 121, 15));
+        painter.drawRect(match);
+    }
     if (selectionEnd_ >= 0) {
         QColor color = palette().highlight().color();
         color.setAlpha(110);

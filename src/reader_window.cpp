@@ -113,11 +113,24 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
     command_->setPlaceholderText(QStringLiteral(":page 123 · :chapter 3 · :c to list chapters · Esc to cancel"));
     command_->hide();
     statusBar()->addPermanentWidget(command_, 1);
+    findInput_ = new QLineEdit(this);
+    findInput_->setObjectName("findInput");
+    findInput_->setAccessibleName(QStringLiteral("Find text in PDF"));
+    findInput_->setPlaceholderText(QStringLiteral("Find text · Enter to search · Esc to exit"));
+    findInput_->hide();
+    statusBar()->addPermanentWidget(findInput_, 1);
+    findStatus_ = new QLabel(this);
+    findStatus_->setObjectName("findStatus");
+    findStatus_->hide();
+    statusBar()->addPermanentWidget(findStatus_);
     position_ = new QLabel(QStringLiteral("Open a PDF with :open or Ctrl+O · :help for help"), this);
     statusBar()->addPermanentWidget(position_);
     connect(command_, &QLineEdit::returnPressed, this, &ReaderWindow::executeCommand);
     connect(command_, &QLineEdit::textChanged, this, [this] { completionPrefixEnd_ = -1; });
     connect(command_, &QLineEdit::cursorPositionChanged, this, [this] { completionPrefixEnd_ = -1; });
+    connect(findInput_, &QLineEdit::returnPressed, this, &ReaderWindow::submitFind);
+    findTimer_.setSingleShot(true);
+    connect(&findTimer_, &QTimer::timeout, this, &ReaderWindow::scanFindPage);
     connect(view_, &DocumentView::zoomRequested, this, [this](double steps) {
         setZoom(zoom_ + steps * DocumentView::ZoomStep);
     });
@@ -199,6 +212,8 @@ to switch. <b>Shift+Tab</b> hides or shows the tab bar. Press <b>x</b> or use
 <code>:chapter</code> lists chapters. Add <code>3</code>, <code>next</code>, or <code>prev</code> to jump.
 <code>:c</code> is shorthand for <code>:chapter</code>.</li>
 <li>In navigation mode, drag across text on a page to select it. Press <b>Ctrl+C</b> to copy.</li>
+<li>Press <b>/</b> and type a phrase, then press <b>Enter</b> to search the PDF.
+In find mode, <b>n / p</b> move to the next or previous match and <b>Esc</b> exits.</li>
 </ul>
 <h2>Change the view</h2>
 <ul>
@@ -533,6 +548,8 @@ bool ReaderWindow::loadDocument(const QString &path)
         QMessageBox::warning(this, QStringLiteral("Open PDF"), error);
         return false;
     }
+    stopFind();
+    findInput_->clear();
     dirty_ = false;
     history_.clear();
     annotationsWritable_ = annotations_.load(document_.path(), document_.fingerprint(), document_.pageCount(), error);
@@ -555,6 +572,7 @@ void ReaderWindow::focusReader()
 {
     pendingG_.invalidate();
     if (command_->isVisible()) command_->setFocus();
+    else if (findInput_->isVisible()) findInput_->setFocus();
     else if (document_.pageCount() > 0) view_->setFocus();
     else if (welcomeRecentList_) welcomeRecentList_->setFocus();
 }
@@ -683,6 +701,79 @@ void ReaderWindow::commandError(const QString &message)
 {
     position_->setText(message);
     command_->selectAll();
+}
+
+void ReaderWindow::beginFind()
+{
+    if (document_.pageCount() == 0) return;
+    stopFind();
+    findMode_ = true;
+    findInput_->show();
+    findInput_->setFocus();
+    findInput_->selectAll();
+}
+
+void ReaderWindow::submitFind()
+{
+    const auto query = findInput_->text().trimmed();
+    findInput_->hide();
+    view_->setFocus();
+    if (query.isEmpty()) {
+        stopFind();
+        return;
+    }
+    findInput_->setText(query);
+    findStartPage_ = view_->currentPage();
+    nextFindPage_ = 0;
+    findStatus_->setText(QStringLiteral("Searching… · Esc to cancel"));
+    findStatus_->show();
+    findTimer_.start(0);
+}
+
+void ReaderWindow::scanFindPage()
+{
+    // Yield to the event loop between pages so a search can be cancelled.
+    for (const auto &bounds : document_.findText(nextFindPage_, findInput_->text()))
+        findMatches_.append({nextFindPage_, bounds});
+    if (++nextFindPage_ < document_.pageCount()) {
+        findTimer_.start(0);
+        return;
+    }
+    if (findMatches_.isEmpty()) {
+        findStatus_->setText(QStringLiteral("No matches · / to search again · Esc to exit"));
+        return;
+    }
+    const auto first = std::lower_bound(findMatches_.cbegin(), findMatches_.cend(), findStartPage_,
+        [](const FindMatch &match, int page) { return match.page < page; });
+    findMatch_ = first == findMatches_.cend() ? 0 : first - findMatches_.cbegin();
+    showFindMatch();
+}
+
+void ReaderWindow::moveFindMatch(int direction)
+{
+    if (findMatch_ < 0) return;
+    const auto count = findMatches_.size();
+    findMatch_ = (findMatch_ + direction + count) % count;
+    showFindMatch();
+}
+
+void ReaderWindow::showFindMatch()
+{
+    const auto &match = findMatches_[findMatch_];
+    view_->revealSearchMatch(match.page, match.bounds);
+    findStatus_->setText(QStringLiteral("Match %1 of %2 · n/p · Esc")
+        .arg(findMatch_ + 1).arg(findMatches_.size()));
+}
+
+void ReaderWindow::stopFind()
+{
+    findTimer_.stop();
+    findMode_ = false;
+    findMatches_.clear();
+    findMatch_ = -1;
+    findInput_->hide();
+    findStatus_->hide();
+    view_->clearSearchHighlight();
 }
 
 void ReaderWindow::showChapterList()
@@ -953,6 +1044,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         if (auto *popup = QApplication::activePopupWidget(); popup && popup != annotationMenu_) return false;
         annotationMenu_->hide();
         command_->hide();
+        stopFind();
         view_->clearTextSelection();
         navigateAction_->trigger();
         pendingG_.invalidate();
@@ -1011,7 +1103,9 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         return true;
     }
     pendingG_.invalidate();
-    if (text == "j") scrollVertical(48);
+    if (text == "/") beginFind();
+    else if (findMode_ && (text == "n" || text == "p")) moveFindMatch(text == "n" ? 1 : -1);
+    else if (text == "j") scrollVertical(48);
     else if (text == "k") scrollVertical(-48);
     else if (text == "d") scrollVertical(scroll_->viewport()->height() / 2);
     else if (text == "u") scrollVertical(-scroll_->viewport()->height() / 2);

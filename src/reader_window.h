@@ -5,6 +5,7 @@
 #include "icons.h"
 #include <QElapsedTimer>
 #include <QMainWindow>
+#include <QTimer>
 
 class QCloseEvent;
 class QDockWidget;
@@ -57,6 +58,12 @@ private:
     void showChapterList();
     bool moveChapter(bool forward);
     void commandError(const QString &message);
+    void beginFind();
+    void submitFind();
+    void scanFindPage();
+    void moveFindMatch(int direction);
+    void showFindMatch();
+    void stopFind();
     Document document_;
     TabbedReaderWindow *tabs_ = nullptr;
     AnnotationStore annotations_;
@@ -77,6 +84,18 @@ private:
     QLineEdit *command_;
     qsizetype completionPrefixEnd_ = -1;
     QLabel *position_;
+    QLineEdit *findInput_;
+    QLabel *findStatus_;
+    QTimer findTimer_;
+    struct FindMatch {
+        int page;
+        QRectF bounds;
+    };
+    QVector<FindMatch> findMatches_;
+    qsizetype findMatch_ = -1;
+    int nextFindPage_ = 0;
+    int findStartPage_ = 0;
+    bool findMode_ = false;
     QAction *navigateAction_;
     QAction *recentsAction_;
     QAction *twoPageAction_;

@@ -17,6 +17,7 @@ public:
     QImage render(int page, double zoom) const;
     QSizeF pageSize(int page) const;
     QVector<TextGlyph> textGlyphs(int page) const;
+    QList<QRectF> findText(int page, const QString &query) const;
     static QSize rasterSize(QSizeF points, double zoom);
     static QSize displaySize(QSizeF points, double zoom);
     QVector<Poppler::OutlineItem> outline() const;

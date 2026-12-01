@@ -82,6 +82,20 @@ QVector<TextGlyph> Document::textGlyphs(int index) const
     return glyphs;
 }
 
+QList<QRectF> Document::findText(int index, const QString &query) const
+{
+    if (!pdf_ || index < 0 || index >= pageCount() || query.isEmpty()) return {};
+    const auto page = pdf_->page(index);
+    if (!page || page->pageSizeF().isEmpty()) return {};
+    const auto size = page->pageSizeF();
+    auto matches = page->search(query, Poppler::Page::IgnoreCase);
+    for (auto &rect : matches) {
+        rect = QRectF(rect.x() / size.width(), rect.y() / size.height(),
+            rect.width() / size.width(), rect.height() / size.height());
+    }
+    return matches;
+}
+
 QSize Document::rasterSize(QSizeF points, double zoom)
 {
     if (points.isEmpty()) return {1, 1};

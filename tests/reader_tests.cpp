@@ -793,6 +793,56 @@ private slots:
         QCOMPARE(bar->count(), 8);
         QCOMPARE(bar->tabToolTip(0), QString("tab-2.pdf"));
     }
+    void findModeSearchesAndWrapsThroughPdf() {
+        const auto other = directory_.filePath("find-other-tab.pdf");
+        QVERIFY(QFile::copy(pdf_, other));
+        TabbedReaderWindow window;
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+        QVERIFY(window.openDocument(pdf_));
+        auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+        auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        auto *view = reader->findChild<DocumentView *>();
+        auto *input = reader->findChild<QLineEdit *>("findInput");
+        auto *status = reader->findChild<QLabel *>("findStatus");
+        command(*reader, "2");
+        const auto before = view->pageCanvas(1)->grab().toImage();
+        QTest::keyClicks(view, "/");
+        QVERIFY(input->hasFocus());
+        QTest::keyClicks(input, "pAgE");
+        QCOMPARE(input->text(), QString("pAgE"));
+        QTest::keyClick(input, Qt::Key_Return);
+        QTRY_VERIFY(status->text().startsWith("Match 2 of 3"));
+        QCOMPARE(reader->currentPage(), 1);
+        QVERIFY(view->pageCanvas(1)->grab().toImage() != before);
+        QTest::keyClicks(view, "nn");
+        QCOMPARE(reader->currentPage(), 0);
+        QTest::keyClicks(view, "p");
+        QCOMPARE(reader->currentPage(), 2);
+
+        QVERIFY(window.openDocument(other));
+        auto *otherReader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        auto *otherView = otherReader->findChild<DocumentView *>();
+        QTest::keyClicks(otherView, "np");
+        QCOMPARE(otherReader->currentPage(), 0);
+        QTest::keyClick(otherView, Qt::Key_1, Qt::AltModifier);
+        QCOMPARE(stack->currentWidget(), reader);
+        QVERIFY(status->isVisible());
+        QTest::keyClicks(view, "p");
+        QCOMPARE(reader->currentPage(), 1);
+        QTest::keyClick(view, Qt::Key_Escape);
+        QVERIFY(!status->isVisible());
+        QCOMPARE(view->pageCanvas(1)->grab().toImage(), before);
+        QTest::keyClicks(view, "n");
+        QCOMPARE(reader->currentPage(), 1);
+
+        QTest::keyClicks(view, "/");
+        QTest::keyClicks(input, "nonexistent");
+        QTest::keyClick(input, Qt::Key_Return);
+        QTRY_VERIFY(status->text().startsWith("No matches"));
+        QCOMPARE(reader->currentPage(), 1);
+    }
     void selectAndCopyPdfText() {
         Document document;
         QString error;

@@ -78,6 +78,7 @@ to find the application.
 | `r`, `R` | Rotate the document view 90° clockwise / counterclockwise |
 | `Ctrl+O` | Open a PDF |
 | `Ctrl+C` | Copy selected PDF text |
+| `/`, `n`, `p` | Open find mode, then go to the next or previous match |
 | `Ctrl+S` | Save annotations |
 | `Ctrl+Z` | Undo an annotation change |
 | `Alt+1`–`Alt+9`, `Alt+0` | Switch to tab 1–9 or tab 10 |
@@ -92,6 +93,11 @@ of the next together. Use the mouse wheel or `j`/`k` to scroll continuously.
 In navigation mode, drag across text on a page to select it and press Ctrl+C
 to copy it. Selection works within one page at a time and requires a text layer
 in the PDF.
+
+Press `/`, type a query, and press Enter to find text throughout the PDF.
+Search ignores case and highlights the active match. In find mode, `n` and
+`p` cycle through matches, `/` starts a new search, and Esc returns to reading.
+Each tab keeps its own search.
 
 In two-page view, the cover stays on its own and the remaining pages appear in
 continuous rows of 2–3, 4–5, and so on. Use **Two-page view** in the right-click

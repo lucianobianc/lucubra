@@ -34,6 +34,7 @@ void DocumentView::setDocument(const Document *document)
     renderTimer_.stop();
     positioning_ = true;
     textSelectionPage_ = nullptr;
+    searchHighlightPage_ = nullptr;
     qDeleteAll(pages_);
     pages_.clear();
     pageSizes_.clear();
@@ -296,6 +297,29 @@ void DocumentView::clearTextSelection()
     if (!textSelectionPage_) return;
     textSelectionPage_->setTextGlyphs({});
     textSelectionPage_ = nullptr;
+}
+
+void DocumentView::revealSearchMatch(int page, QRectF bounds)
+{
+    auto *canvas = pageCanvas(page);
+    if (!canvas) return;
+    clearSearchHighlight();
+    searchHighlightPage_ = canvas;
+    canvas->setSearchHighlight(bounds);
+    const auto center = canvas->mapPageRect(bounds).center().toPoint() + canvas->pos();
+    positioning_ = true;
+    horizontalScrollBar()->setValue(center.x() - viewport()->width() / 2);
+    verticalScrollBar()->setValue(center.y() - viewport()->height() / 2);
+    positioning_ = false;
+    setCurrentPage(page);
+    updateVisiblePages();
+}
+
+void DocumentView::clearSearchHighlight()
+{
+    if (!searchHighlightPage_) return;
+    searchHighlightPage_->setSearchHighlight({});
+    searchHighlightPage_ = nullptr;
 }
 
 void DocumentView::setColor(QColor color)
