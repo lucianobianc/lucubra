@@ -801,6 +801,57 @@ private slots:
         QCOMPARE(left->y(), right->y());
         QCOMPARE(window.currentPage(), 1);
     }
+    void recentFilesKeyboardNavigation() {
+        QStringList paths;
+        for (int i = 1; i <= 15; ++i) {
+            const auto path = directory_.filePath(QStringLiteral("recent-%1.pdf").arg(i));
+            QVERIFY(QFile::copy(pdf_, path));
+            paths.append(path);
+        }
+        QSettings().setValue("recentFiles", paths);
+        ReaderWindow window;
+        activate(window);
+        auto *welcome = window.findChild<QListWidget *>("welcomeRecentList");
+        QVERIFY(welcome->hasFocus());
+        QVERIFY(welcome->item(14)->text().startsWith("15. recent-15.pdf"));
+        QTest::keyClicks(welcome, "jjk");
+        QCOMPARE(welcome->currentRow(), 1);
+        QTest::keyClicks(welcome, "9");
+        QVERIFY(window.windowTitle().startsWith("recent-9.pdf"));
+
+        QSettings().setValue("recentFiles", paths);
+        bool enteredIndex = false;
+        command(window, "recents", [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto *list = dialog->findChild<QListWidget *>("recentFilesList");
+            auto *index = dialog->findChild<QLineEdit *>("recentFileIndex");
+            if (list && index) {
+                QTest::keyClicks(list, "jk:");
+                QApplication::processEvents();
+                enteredIndex = index->isVisible() && index->hasFocus();
+                if (enteredIndex) {
+                    QTest::keyClicks(index, "15");
+                    QTest::keyClick(index, Qt::Key_Return);
+                }
+            }
+            if (dialog->isVisible()) dialog->reject();
+        });
+        QVERIFY(enteredIndex);
+        QVERIFY(window.windowTitle().startsWith("recent-15.pdf"));
+        command(window, "2");
+        QCOMPARE(window.currentPage(), 1);
+
+        QSettings().setValue("recentFiles", paths);
+        ReaderWindow startup;
+        activate(startup);
+        QTest::keyClicks(startup.findChild<QListWidget *>("welcomeRecentList"), ":");
+        auto *input = startup.findChild<QLineEdit *>("pageCommand");
+        QVERIFY(input->hasFocus());
+        QTest::keyClicks(input, "12");
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(startup.windowTitle().startsWith("recent-12.pdf"));
+    }
     void recentFilesFromWelcomeCommandAndToolbox() {
         QSettings().clear();
         const auto other = directory_.filePath("another.pdf");

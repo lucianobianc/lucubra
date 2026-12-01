@@ -58,6 +58,7 @@ private:
     DocumentView *view_;
     QScrollArea *scroll_;
     QStackedWidget *centralPages_;
+    QListWidget *welcomeRecentList_ = nullptr;
     QDockWidget *outlineDock_;
     QTreeWidget *outlineTree_;
     QMenu *annotationMenu_;

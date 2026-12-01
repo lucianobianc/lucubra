@@ -45,6 +45,51 @@ QStringList recentFiles()
 {
     return QSettings().value(RecentFilesKey).toStringList();
 }
+
+void openRecentNumber(QListWidget *list, int number)
+{
+    if (number < 1 || number > list->count()) return;
+    list->setCurrentRow(number - 1);
+    emit list->itemActivated(list->currentItem());
+}
+
+bool isRecentNavigationKey(const QString &text)
+{
+    return text == "j" || text == "k" || (text.size() == 1 && text >= "1" && text <= "9");
+}
+
+class RecentFilesList : public QListWidget {
+public:
+    explicit RecentFilesList(QWidget *parent) : QListWidget(parent) {}
+
+    void setIndexInput(QLineEdit *input) { indexInput_ = input; }
+
+protected:
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        const auto text = event->text();
+        if (!(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))) {
+            if (text == "j" || text == "k") {
+                if (count() > 0) setCurrentRow(std::clamp(currentRow() + (text == "j" ? 1 : -1), 0, count() - 1));
+                return;
+            }
+            if (isRecentNavigationKey(text)) {
+                openRecentNumber(this, text.toInt());
+                return;
+            }
+            if (text == ":" && indexInput_ && count() > 0) {
+                indexInput_->clear();
+                indexInput_->show();
+                indexInput_->setFocus();
+                return;
+            }
+        }
+        QListWidget::keyPressEvent(event);
+    }
+
+private:
+    QLineEdit *indexInput_ = nullptr;
+};
 }
 
 ReaderWindow::ReaderWindow(QWidget *parent) : QMainWindow(parent)
@@ -326,9 +371,10 @@ void ReaderWindow::populateRecentList(QListWidget *list, const QStringList &path
     list->setSpacing(3);
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setTextElideMode(Qt::ElideMiddle);
-    for (const auto &path : paths) {
+    for (const auto &path : paths.mid(0, RecentFilesLimit)) {
         const QFileInfo file(path);
-        auto *item = new QListWidgetItem(file.fileName() + '\n' + QDir::toNativeSeparators(file.absolutePath()), list);
+        auto *item = new QListWidgetItem(QStringLiteral("%1. %2\n%3")
+            .arg(list->count() + 1).arg(file.fileName(), QDir::toNativeSeparators(file.absolutePath())), list);
         item->setData(Qt::UserRole, path);
         item->setToolTip(QDir::toNativeSeparators(path));
     }
@@ -362,7 +408,8 @@ void ReaderWindow::createWelcomePage()
         content->addWidget(new QLabel(QStringLiteral("No recently opened PDFs."), panel));
         content->addStretch();
     } else {
-        auto *list = new QListWidget(panel);
+        auto *list = new RecentFilesList(panel);
+        welcomeRecentList_ = list;
         list->setObjectName("welcomeRecentList");
         list->setAccessibleName(title->text());
         populateRecentList(list, paths);
@@ -375,6 +422,7 @@ void ReaderWindow::createWelcomePage()
     }
     centralPages_->addWidget(page);
     centralPages_->setCurrentWidget(page);
+    if (welcomeRecentList_) welcomeRecentList_->setFocus();
 }
 
 void ReaderWindow::showRecentFiles()
@@ -385,7 +433,7 @@ void ReaderWindow::showRecentFiles()
     dialog.setWindowTitle(QStringLiteral("Recent PDFs"));
     dialog.resize(600, 420);
     auto *layout = new QVBoxLayout(&dialog);
-    auto *list = new QListWidget(&dialog);
+    auto *list = new RecentFilesList(&dialog);
     list->setObjectName("recentFilesList");
     list->setAccessibleName(dialog.windowTitle());
     populateRecentList(list, recentFiles());
@@ -397,6 +445,27 @@ void ReaderWindow::showRecentFiles()
     status->setText(QStringLiteral("No recently opened PDFs."));
     layout->addWidget(status);
     connect(list, &QListWidget::currentItemChanged, status, &QWidget::hide);
+
+    auto *indexInput = new QLineEdit(&dialog);
+    indexInput->setObjectName("recentFileIndex");
+    const auto indexHint = QStringLiteral("File number (1–%1)").arg(list->count());
+    indexInput->setPlaceholderText(indexHint);
+    indexInput->setAccessibleName(indexHint);
+    indexInput->hide();
+    layout->addWidget(indexInput);
+    list->setIndexInput(indexInput);
+    connect(indexInput, &QLineEdit::returnPressed, &dialog, [indexInput, list, status, indexHint] {
+        const int number = indexInput->text().toInt();
+        if (number < 1 || number > list->count()) {
+            status->setText(indexHint);
+            status->show();
+            indexInput->selectAll();
+            return;
+        }
+        indexInput->hide();
+        list->setFocus();
+        openRecentNumber(list, number);
+    });
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Open | QDialogButtonBox::Cancel, &dialog);
     layout->addWidget(buttons);
@@ -684,6 +753,21 @@ void ReaderWindow::executeCommand()
     const qsizetype separator = value.indexOf(QRegularExpression("\\s"));
     const QString name = separator < 0 ? value : value.left(separator);
     const QString argument = separator < 0 ? QString{} : value.mid(separator).trimmed();
+    if (document_.pageCount() == 0 && welcomeRecentList_) {
+        bool isNumber = false;
+        const int number = value.toInt(&isNumber);
+        if (isNumber) {
+            if (number < 1 || number > welcomeRecentList_->count()) {
+                commandError(QStringLiteral("Enter a file number from 1 to %1.").arg(welcomeRecentList_->count()));
+                return;
+            }
+            command_->hide();
+            welcomeRecentList_->setFocus();
+            openRecentNumber(welcomeRecentList_, number);
+            if (document_.pageCount() == 0) updateStatus();
+            return;
+        }
+    }
     if (name == "rotate") {
         if (!argument.isEmpty() && argument != "right" && argument != "left") {
             commandError(QStringLiteral("Usage: :rotate [right|left]"));
@@ -806,6 +890,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         return true;
     }
     if (QApplication::activePopupWidget()) return false;
+    if (object == welcomeRecentList_ && isRecentNavigationKey(key->text())) return false;
     if (object == command_ && key->key() == Qt::Key_Tab && key->modifiers() == Qt::NoModifier) {
         completeCommand();
         return true;

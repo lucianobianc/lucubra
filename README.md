@@ -92,8 +92,10 @@ toolbox or switch with `1` and `2`.
 Start Nightreader without a PDF to see the most recently opened files. Click a
 file to reopen it, or choose **Open PDF…** to browse. While reading, right-click
 a page for **Open PDF…** and **Open recent…**. The recent-files dialog also opens
-with `:recents`. Double-click a file or press Enter to open it, and press Esc to
-close the list.
+with `:recents`. In either list, use `j` and `k` to move down and up, or press
+`1`–`9` to open a numbered entry immediately. For any entry through 15, type
+its number after `:` and press Enter. Double-click a file or press Enter on the
+selected row to open it from the dialog. Esc closes the dialog.
 
 The outline sidebar opens automatically only when the PDF has an outline.
 Chapters follow the first level of the document outline. From within a chapter,
