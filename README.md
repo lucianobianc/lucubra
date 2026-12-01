@@ -73,7 +73,7 @@ to find the application.
 | Right-click or `a` | Open annotation tools |
 | `t` | Cycle through reading modes |
 | `Esc` | Cancel a command or return to navigation |
-| `+`, `-` | Zoom in / out |
+| `+`, `-`, Ctrl + mouse wheel | Zoom in / out (50–600%) |
 | `Ctrl+O` | Open a PDF |
 | `Ctrl+S` | Save annotations |
 | `Ctrl+Z` | Undo an annotation change |

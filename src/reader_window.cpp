@@ -66,6 +66,9 @@ ReaderWindow::ReaderWindow(QWidget *parent) : QMainWindow(parent)
     position_ = new QLabel(QStringLiteral("Open a PDF with :open or Ctrl+O · :help for help"), this);
     statusBar()->addPermanentWidget(position_);
     connect(command_, &QLineEdit::returnPressed, this, &ReaderWindow::executeCommand);
+    connect(view_, &DocumentView::zoomRequested, this, [this](double steps) {
+        setZoom(zoom_ + steps * DocumentView::ZoomStep);
+    });
     connect(view_, &DocumentView::annotationCreated, this, &ReaderWindow::addAnnotation);
     connect(view_, &DocumentView::annotationEraseRequested, this, &ReaderWindow::eraseAnnotation);
     connect(view_, &DocumentView::textBoxRequested, this, [this](Annotation box) {
@@ -111,7 +114,8 @@ void ReaderWindow::createActions()
                ":o or :open [path]: open PDF · :q or :quit: close the reader\n"
                ":s/:save or :w/:write: save annotations · :wq: save and quit\n"
                ":h or :help: help · :t or :theme [light|dark|sepia|burgundy]: reading mode\n"
-               "t: cycle reading modes · Tab: toggle outline · +/−: zoom\n"
+               "t: cycle reading modes · Tab: toggle outline\n"
+               "+/− or Ctrl + mouse wheel: zoom\n"
                "Right-click or a: annotation tools · Esc: navigate/cancel\n"
                "Ctrl+Z: undo the last annotation change · Ctrl+S: save annotations\n\n"
                "Highlight: drag a rectangle. Draw: drag a freehand stroke.\n"
@@ -330,7 +334,7 @@ void ReaderWindow::scrollVertical(int amount)
 
 void ReaderWindow::setZoom(double zoom)
 {
-    zoom_ = std::clamp(zoom, 0.5, 3.0);
+    zoom_ = std::clamp(zoom, DocumentView::MinimumZoom, DocumentView::MaximumZoom);
     view_->setZoom(zoom_);
     updateStatus();
 }
@@ -625,8 +629,8 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     else if (text == "h") scroll_->horizontalScrollBar()->setValue(scroll_->horizontalScrollBar()->value() - 48);
     else if (text == "l") scroll_->horizontalScrollBar()->setValue(scroll_->horizontalScrollBar()->value() + 48);
     else if (text == ":") { command_->setText(":"); command_->show(); command_->setFocus(); }
-    else if (text == "+" || text == "=") setZoom(zoom_ + 0.25);
-    else if (text == "-") setZoom(zoom_ - 0.25);
+    else if (text == "+" || text == "=") setZoom(zoom_ + DocumentView::ZoomStep);
+    else if (text == "-") setZoom(zoom_ - DocumentView::ZoomStep);
     else if (text == "a") showAnnotationTools(scroll_->viewport()->mapToGlobal(scroll_->viewport()->rect().center()));
     else if (text == "t") applyTheme((readingTheme_ + 1) % 4);
     else if (key->key() == Qt::Key_Tab) {

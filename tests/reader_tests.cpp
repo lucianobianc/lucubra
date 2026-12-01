@@ -220,6 +220,8 @@ private slots:
         QVERIFY(window.openDocument(pdf_));
         QApplication::processEvents();
         auto *scroll = window.findChild<QScrollArea *>("pageScroll");
+        QVERIFY(!dock->isVisible());
+        QVERIFY(!dock->toggleViewAction()->isEnabled());
         QTest::keyClick(scroll, Qt::Key_G, Qt::ShiftModifier);
         QCOMPARE(window.currentPage(), 2);
         QTest::keyClicks(scroll, "gg");
@@ -468,6 +470,31 @@ private slots:
         command(window, "chapter 1");
         QVERIFY(input->isVisible());
         QCOMPARE(window.currentPage(), 0);
+    }
+    void controlWheelZoomsPastThreeHundredPercent() {
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        auto *view = window.findChild<DocumentView *>();
+        auto *page = view->pageCanvas(0);
+        const int originalHeight = page->height();
+        auto wheel = [page](int delta, Qt::KeyboardModifiers modifiers) {
+            const QPoint position(50, 50);
+            QWheelEvent event(position, page->mapToGlobal(position), {}, QPoint(0, delta),
+                Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(page, &event);
+        };
+        wheel(8 * 120, Qt::ControlModifier);
+        const int heightAtThreeHundred = page->height();
+        QVERIFY(heightAtThreeHundred > originalHeight);
+        wheel(120, Qt::ControlModifier);
+        QVERIFY(page->height() > heightAtThreeHundred);
+        wheel(-120, Qt::ControlModifier);
+        QCOMPARE(page->height(), heightAtThreeHundred);
+        wheel(-120, Qt::NoModifier);
+        QCOMPARE(page->height(), heightAtThreeHundred);
+        wheel(20 * 120, Qt::ControlModifier);
+        QVERIFY(std::abs(page->height() - 6 * originalHeight) <= 3);
     }
     void continuousPagesAndAnnotations() {
         ReaderWindow window;

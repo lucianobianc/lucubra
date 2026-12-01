@@ -55,6 +55,11 @@ QSize Document::rasterSize(QSizeF points, double zoom)
     return (points * scale).toSize().expandedTo(QSize(1, 1));
 }
 
+QSize Document::displaySize(QSizeF points, double zoom)
+{
+    return (points * (96 * zoom / 72)).toSize().expandedTo(QSize(1, 1));
+}
+
 QVector<Poppler::OutlineItem> Document::outline() const
 {
     return pdf_ ? pdf_->outline() : QVector<Poppler::OutlineItem>{};

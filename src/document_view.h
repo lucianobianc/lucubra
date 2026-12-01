@@ -9,6 +9,9 @@ class DocumentView : public QScrollArea {
     Q_OBJECT
 public:
     explicit DocumentView(QWidget *parent = nullptr);
+    static constexpr double MinimumZoom = 0.5;
+    static constexpr double MaximumZoom = 6.0;
+    static constexpr double ZoomStep = 0.25;
     void setDocument(const Document *document);
     void goToPage(int page, bool bottom = false);
     void setZoom(double zoom);
@@ -21,13 +24,16 @@ public:
     PageCanvas *pageCanvas(int page) const;
 signals:
     void currentPageChanged(int page);
+    void zoomRequested(double steps);
     void annotationCreated(const Annotation &mark);
     void textBoxRequested(const Annotation &box);
     void annotationEraseRequested(int index);
     void annotationToolsRequested(QPoint globalPosition);
     void renderFailed();
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
 private:
     void layoutPages();
     void updateVisiblePages();

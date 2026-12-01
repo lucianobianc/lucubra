@@ -1,6 +1,7 @@
 #include "document_view.h"
 #include <QResizeEvent>
 #include <QScrollBar>
+#include <QWheelEvent>
 #include <algorithm>
 
 namespace {
@@ -14,6 +15,7 @@ DocumentView::DocumentView(QWidget *parent) : QScrollArea(parent), pagesWidget_(
     setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     setFocusPolicy(Qt::StrongFocus);
     setWidget(pagesWidget_);
+    pagesWidget_->installEventFilter(this);
     renderTimer_.setSingleShot(true);
     connect(&renderTimer_, &QTimer::timeout, this, &DocumentView::updateVisiblePages);
     connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
@@ -38,6 +40,7 @@ void DocumentView::setDocument(const Document *document)
     currentPage_ = -1;
     for (int i = 0; document_ && i < document_->pageCount(); ++i) {
         auto *canvas = new PageCanvas(pagesWidget_);
+        canvas->installEventFilter(this);
         pageSizes_.append(document_->pageSize(i));
         canvas->setTheme(theme_);
         canvas->setTool(tool_);
@@ -64,7 +67,8 @@ void DocumentView::layoutPages()
 {
     int widest = 0;
     for (int i = 0; i < pages_.size(); ++i) {
-        const QSize size = Document::rasterSize(pageSizes_[i], zoom_);
+        // Keep the requested page scale even if rendering reaches its pixel limit.
+        const QSize size = Document::displaySize(pageSizes_[i], zoom_);
         pages_[i]->preparePage(i, size);
         widest = std::max(widest, size.width());
     }
@@ -98,7 +102,7 @@ void DocumentView::goToPage(int page, bool bottom)
 
 void DocumentView::setZoom(double zoom)
 {
-    zoom = std::clamp(zoom, 0.5, 3.0);
+    zoom = std::clamp(zoom, MinimumZoom, MaximumZoom);
     if (zoom_ == zoom) return;
     const auto *anchor = pageCanvas(currentPage_);
     const double relativeTop = anchor ? double(verticalScrollBar()->value() - anchor->y()) / anchor->height() : 0;
@@ -169,6 +173,30 @@ void DocumentView::resizeEvent(QResizeEvent *event)
 {
     QScrollArea::resizeEvent(event);
     if (!positioning_) renderTimer_.start(0);
+}
+
+void DocumentView::wheelEvent(QWheelEvent *event)
+{
+    if (!event->modifiers().testFlag(Qt::ControlModifier)) {
+        QScrollArea::wheelEvent(event);
+        return;
+    }
+
+    const int angle = event->angleDelta().y();
+    if (angle != 0 && document_) emit zoomRequested(angle / 120.0);
+    event->accept();
+}
+
+bool DocumentView::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::Wheel) {
+        auto *wheel = static_cast<QWheelEvent *>(event);
+        if (wheel->modifiers().testFlag(Qt::ControlModifier)) {
+            wheelEvent(wheel);
+            return true;
+        }
+    }
+    return QScrollArea::eventFilter(watched, event);
 }
 
 void DocumentView::setTheme(PageCanvas::Theme theme)
