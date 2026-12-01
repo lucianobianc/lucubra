@@ -16,11 +16,13 @@ void PageCanvas::setPage(QImage image, int page)
     setImage(std::move(image));
 }
 
-void PageCanvas::preparePage(int page, QSize size)
+void PageCanvas::preparePage(int page, QSize size, int quarterTurns)
 {
     releaseImage();
     page_ = page;
-    setFixedSize(size.expandedTo(QSize(1, 1)));
+    quarterTurns_ = quarterTurns;
+    pageSize_ = size.expandedTo(QSize(1, 1));
+    setFixedSize(quarterTurns_ % 2 == 0 ? pageSize_ : pageSize_.transposed());
 }
 
 void PageCanvas::setImage(QImage image)
@@ -79,7 +81,7 @@ void PageCanvas::setAnnotations(QVector<Annotation> marks) { marks_ = std::move(
 void PageCanvas::paintAnnotation(QPainter &painter, const Annotation &mark) const
 {
     if (mark.page != page_ || mark.points.size() < 2) return;
-    auto pixel = [this](QPointF p) { return QPointF(p.x() * width(), p.y() * height()); };
+    auto pixel = [this](QPointF p) { return QPointF(p.x() * pageSize_.width(), p.y() * pageSize_.height()); };
     if (mark.kind == Annotation::Kind::Highlight) {
         QColor color = mark.color;
         color.setAlpha(85);
@@ -89,12 +91,12 @@ void PageCanvas::paintAnnotation(QPainter &painter, const Annotation &mark) cons
         painter.setPen(QPen(mark.color, 1, Qt::DashLine));
         painter.drawRect(box);
         QFont font = painter.font();
-        font.setPixelSize(std::max(8, qRound(mark.width * width())));
+        font.setPixelSize(std::max(8, qRound(mark.width * pageSize_.width())));
         painter.setFont(font);
         painter.setPen(mark.color);
         painter.drawText(box.adjusted(4, 4, -4, -4), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, mark.text);
     } else {
-        painter.setPen(QPen(mark.color, mark.width * width(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setPen(QPen(mark.color, mark.width * pageSize_.width(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         QPainterPath path(pixel(mark.points.first()));
         for (int i = 1; i < mark.points.size(); ++i) path.lineTo(pixel(mark.points[i]));
         painter.drawPath(path);
@@ -105,15 +107,27 @@ void PageCanvas::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    if (display_.isNull()) painter.fillRect(rect(), palette().base());
-    else painter.drawImage(rect(), display_);
+    painter.setTransform(pageTransform());
+    const QRect pageRect(QPoint{}, pageSize_);
+    if (display_.isNull()) painter.fillRect(pageRect, palette().base());
+    else painter.drawImage(pageRect, display_);
     for (const auto &mark : marks_) paintAnnotation(painter, mark);
     if (drawing_) paintAnnotation(painter, draft_);
 }
 
+QTransform PageCanvas::pageTransform() const
+{
+    QTransform rotation;
+    rotation.rotate(90 * quarterTurns_);
+    const QRectF bounds = rotation.mapRect(QRectF(QPointF{}, QSizeF(pageSize_)));
+    return rotation * QTransform::fromTranslate(-bounds.x(), -bounds.y());
+}
+
 QPointF PageCanvas::normalized(const QPointF &point) const
 {
-    return {std::clamp(point.x() / width(), 0.0, 1.0), std::clamp(point.y() / height(), 0.0, 1.0)};
+    const QPointF pagePoint = pageTransform().inverted().map(point);
+    return {std::clamp(pagePoint.x() / pageSize_.width(), 0.0, 1.0),
+        std::clamp(pagePoint.y() / pageSize_.height(), 0.0, 1.0)};
 }
 
 void PageCanvas::mousePressEvent(QMouseEvent *event)
@@ -158,7 +172,8 @@ void PageCanvas::mouseReleaseEvent(QMouseEvent *event)
 
 void PageCanvas::eraseAt(QPointF point)
 {
-    auto pixel = [this](QPointF p) { return QPointF(p.x() * width(), p.y() * height()); };
+    point = pageTransform().inverted().map(point);
+    auto pixel = [this](QPointF p) { return QPointF(p.x() * pageSize_.width(), p.y() * pageSize_.height()); };
     // Walk backwards so overlapping annotations are erased from top to bottom.
     for (int i = marks_.size() - 1; i >= 0; --i) {
         const auto &mark = marks_[i];
@@ -168,7 +183,7 @@ void PageCanvas::eraseAt(QPointF point)
             hit = QRectF(pixel(mark.points.first()), pixel(mark.points.last())).normalized()
                 .adjusted(-4, -4, 4, 4).contains(point);
         } else {
-            const double radius = 7 + mark.width * width() / 2;
+            const double radius = 7 + mark.width * pageSize_.width() / 2;
             for (int j = 1; j < mark.points.size() && !hit; ++j) {
                 const QPointF start = pixel(mark.points[j - 1]);
                 const QPointF segment = pixel(mark.points[j]) - start;

@@ -137,6 +137,7 @@ void ReaderWindow::createActions()
                ":o or :open [path]: open PDF · :q or :quit: close the reader\n"
                ":recents: choose a recently opened PDF\n"
                "1 or :single: single-page view · 2 or :double: two-page view\n"
+               "r / R: rotate clockwise / counterclockwise · :rotate [right|left]\n"
                ":s/:save or :w/:write: save annotations · :wq: save and quit\n"
                ":h or :help: help · :t or :theme [light|dark|sepia|burgundy]: reading mode\n"
                "t: cycle reading modes · Tab: toggle outline\n"
@@ -645,6 +646,16 @@ void ReaderWindow::executeCommand()
     const qsizetype separator = value.indexOf(QRegularExpression("\\s"));
     const QString name = separator < 0 ? value : value.left(separator);
     const QString argument = separator < 0 ? QString{} : value.mid(separator).trimmed();
+    if (name == "rotate") {
+        if (!argument.isEmpty() && argument != "right" && argument != "left") {
+            commandError(QStringLiteral("Usage: :rotate [right|left]"));
+            return;
+        }
+        command_->hide();
+        view_->rotatePages(argument == "left" ? -1 : 1);
+        if (document_.pageCount() > 0) view_->setFocus();
+        return;
+    }
     if (name == "single" || name == "double") {
         if (!argument.isEmpty()) {
             commandError(QStringLiteral("Usage: :single or :double"));
@@ -798,6 +809,8 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     else if (text == "+" || text == "=") setZoom(zoom_ + DocumentView::ZoomStep);
     else if (text == "-") setZoom(zoom_ - DocumentView::ZoomStep);
     else if (text == "1" || text == "2") twoPageAction_->setChecked(text == "2");
+    else if (uppercase(Qt::Key_R, "R")) view_->rotatePages(-1);
+    else if (text == "r") view_->rotatePages(1);
     else if (text == "a") showAnnotationTools(scroll_->viewport()->mapToGlobal(scroll_->viewport()->rect().center()));
     else if (text == "t") applyTheme((readingTheme_ + 1) % 4);
     else if (key->key() == Qt::Key_Tab) {

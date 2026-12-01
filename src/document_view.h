@@ -16,6 +16,7 @@ public:
     void goToPage(int page, bool bottom = false);
     void setZoom(double zoom);
     void setTwoPageView(bool enabled);
+    void rotatePages(int quarterTurns);
     void setTheme(PageCanvas::Theme theme);
     void setTool(PageCanvas::Tool tool);
     void setColor(QColor color);
@@ -37,6 +38,7 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
 private:
     void layoutPages();
+    void relayoutAtCurrentPage();
     void revealPageHorizontally(const PageCanvas *canvas);
     void updateVisiblePages();
     void updateCurrentPage();
@@ -48,6 +50,7 @@ private:
     QVector<Annotation> marks_;
     QTimer renderTimer_;
     double zoom_ = 1;
+    int quarterTurns_ = 0;
     PageCanvas::Theme theme_ = PageCanvas::Theme::Light;
     PageCanvas::Tool tool_ = PageCanvas::Tool::Navigate;
     QColor color_ = QColor("#e5b93f");

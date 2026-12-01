@@ -674,6 +674,56 @@ private slots:
         QTest::keyClick(menu, Qt::Key_Escape);
         QVERIFY(!menu->isVisible());
     }
+    void rotateDocumentViewAndAnnotations() {
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        auto *view = window.findChild<DocumentView *>();
+        command(window, "2");
+        auto *page = view->pageCanvas(1);
+        const QSize original = page->size();
+        QTest::keyClicks(view, "r");
+        QCOMPARE(page->size(), original.transposed());
+        QCOMPARE(window.currentPage(), 1);
+        QTest::keyClick(view, Qt::Key_R, Qt::ShiftModifier);
+        QCOMPARE(page->size(), original);
+        command(window, "rotate right");
+        QCOMPARE(page->size(), original.transposed());
+        command(window, "rotate left");
+        QCOMPARE(page->size(), original);
+        command(window, "rotate");
+        QCOMPARE(page->size(), original.transposed());
+        QVERIFY(window.openDocument(pdf_));
+        QCOMPARE(view->pageCanvas(1)->size(), original);
+
+        PageCanvas canvas;
+        QImage image(100, 160, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        {
+            QPainter painter(&image);
+            painter.fillRect(QRect(0, 0, 20, 25), Qt::red);
+        }
+        canvas.preparePage(0, image.size(), 1);
+        canvas.setImage(image);
+        QCOMPARE(canvas.grab().toImage().pixelColor(148, 10), QColor(Qt::red));
+        canvas.setTool(PageCanvas::Tool::Highlight);
+        QSignalSpy created(&canvas, &PageCanvas::annotationCreated);
+        drag(canvas, {120, 20}, {80, 40});
+        QCOMPARE(created.count(), 1);
+        const auto mark = qvariant_cast<Annotation>(created.takeFirst().first());
+        QCOMPARE(mark.points.first(), QPointF(0.2, 0.25));
+        QCOMPARE(mark.points.last(), QPointF(0.4, 0.5));
+        canvas.setAnnotations({mark});
+        canvas.setTool(PageCanvas::Tool::Eraser);
+        QSignalSpy erased(&canvas, &PageCanvas::annotationEraseRequested);
+        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, {100, 30});
+        QCOMPARE(erased.count(), 1);
+        canvas.preparePage(0, image.size(), 3);
+        canvas.setImage(image);
+        QCOMPARE(canvas.grab().toImage().pixelColor(10, 90), QColor(Qt::red));
+        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, {60, 70});
+        QCOMPARE(erased.count(), 2);
+    }
     void twoPageViewWithCover() {
         const auto path = directory_.filePath("spreads.pdf");
         QList<QByteArray> objects = {

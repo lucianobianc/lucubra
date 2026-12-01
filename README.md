@@ -75,6 +75,7 @@ to find the application.
 | `Esc` | Cancel a command or return to navigation |
 | `+`, `-`, Ctrl + mouse wheel | Zoom in / out (50–600%) |
 | `1`, `2` | Switch to single-page or two-page view |
+| `r`, `R` | Rotate the document view 90° clockwise / counterclockwise |
 | `Ctrl+O` | Open a PDF |
 | `Ctrl+S` | Save annotations |
 | `Ctrl+Z` | Undo an annotation change |
@@ -111,6 +112,8 @@ Page and chapter numbers start at 1.
 | `:o document.pdf`, `:open document.pdf` | Open a PDF by path |
 | `:recents` | Choose a recently opened PDF |
 | `:single`, `:double` | Switch to single-page or two-page view |
+| `:rotate`, `:rotate right` | Rotate the document view 90° clockwise |
+| `:rotate left` | Rotate the document view 90° counterclockwise |
 | `:s`, `:save`, `:w`, `:write` | Save annotations |
 | `:wq` | Save annotations and close the reader |
 | `:q`, `:quit` | Close the reader |

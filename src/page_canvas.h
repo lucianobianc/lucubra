@@ -2,6 +2,7 @@
 #include "annotations.h"
 #include <QWidget>
 #include <QImage>
+#include <QTransform>
 
 class PageCanvas : public QWidget {
     Q_OBJECT
@@ -10,7 +11,7 @@ public:
     enum class Theme { Light, Dark, Sepia, Burgundy };
     explicit PageCanvas(QWidget *parent = nullptr);
     void setPage(QImage image, int page);
-    void preparePage(int page, QSize size);
+    void preparePage(int page, QSize size, int quarterTurns = 0);
     void setImage(QImage image);
     void releaseImage();
     bool hasImage() const { return !original_.isNull(); }
@@ -35,6 +36,7 @@ protected:
 private:
     void eraseAt(QPointF point);
     QPointF normalized(const QPointF &point) const;
+    QTransform pageTransform() const;
     void paintAnnotation(QPainter &painter, const Annotation &mark) const;
     QImage original_, display_;
     QVector<Annotation> marks_;
@@ -44,5 +46,7 @@ private:
     QColor color_ = QColor("#e5b93f");
     double penWidth_ = 0.004;
     int page_ = 0;
+    int quarterTurns_ = 0;
+    QSize pageSize_{1, 1};
     bool drawing_ = false;
 };

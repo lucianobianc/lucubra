@@ -37,6 +37,7 @@ void DocumentView::setDocument(const Document *document)
     pages_.clear();
     pageSizes_.clear();
     document_ = document;
+    quarterTurns_ = 0;
     currentPage_ = -1;
     for (int i = 0; document_ && i < document_->pageCount(); ++i) {
         auto *canvas = new PageCanvas(pagesWidget_);
@@ -75,8 +76,8 @@ void DocumentView::layoutPages()
     int widest = 0;
     for (int i = 0; i < pages_.size(); ++i) {
         // Keep the requested page scale even if rendering reaches its pixel limit.
-        const QSize size = Document::displaySize(pageSizes_[i], zoom_);
-        pages_[i]->preparePage(i, size);
+        pages_[i]->preparePage(i, Document::displaySize(pageSizes_[i], zoom_), quarterTurns_);
+        const QSize size = pages_[i]->size();
         if (twoPageView_ && i >= 2 && i % 2 == 0) {
             auto &row = rows.last();
             ++row.count;
@@ -152,11 +153,23 @@ void DocumentView::setZoom(double zoom)
 {
     zoom = std::clamp(zoom, MinimumZoom, MaximumZoom);
     if (zoom_ == zoom) return;
+    zoom_ = zoom;
+    relayoutAtCurrentPage();
+}
+
+void DocumentView::rotatePages(int quarterTurns)
+{
+    if (!document_) return;
+    quarterTurns_ = (quarterTurns_ + quarterTurns % 4 + 4) % 4;
+    relayoutAtCurrentPage();
+}
+
+void DocumentView::relayoutAtCurrentPage()
+{
     const auto *anchor = pageCanvas(currentPage_);
     const double relativeTop = anchor ? double(verticalScrollBar()->value() - anchor->y()) / anchor->height() : 0;
     const double horizontalFraction = double(horizontalScrollBar()->value()) / std::max(1, horizontalScrollBar()->maximum());
     positioning_ = true;
-    zoom_ = zoom;
     layoutPages();
     if (anchor) verticalScrollBar()->setValue(qRound(anchor->y() + relativeTop * anchor->height()));
     horizontalScrollBar()->setValue(qRound(horizontalFraction * horizontalScrollBar()->maximum()));
