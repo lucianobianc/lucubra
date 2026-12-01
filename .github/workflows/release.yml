@@ -63,15 +63,16 @@ jobs:
       - name: Install Debian build dependencies
         run: |
           apt-get update
-          apt-get install -y ca-certificates git build-essential cmake ninja-build pkg-config \
+          apt-get install -y ca-certificates git build-essential cmake ninja-build pkg-config file \
             qt6-base-dev qt6-qpa-plugins libpoppler-qt6-dev dpkg-dev desktop-file-utils
       - uses: actions/checkout@v4
-      - name: Build, test and package
+      - name: Build and test
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build --parallel 2
           ctest --test-dir build --output-on-failure
-          cpack --config build/CPackConfig.cmake -G DEB -B dist
+      - name: Package for Debian
+        run: cpack --config build/CPackConfig.cmake -G DEB -B dist
       - name: Check installed package
         run: |
           package="./dist/nightreader_${VERSION}_amd64.deb"
