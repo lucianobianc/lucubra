@@ -270,18 +270,28 @@ void ReaderWindow::applyTheme(int index)
     themeSelector_->setToolTip(modeName);
     themeSelector_->setAccessibleDescription(modeName);
     readingModeIcon_->setToolTip(modeName);
-    const QColor backgrounds[] = {QColor("#e6e8eb"), QColor("#17191e"), QColor("#d4c3a3"), QColor("#21141d")};
-    const QColor foregrounds[] = {QColor("#25272b"), QColor("#dadde3"), QColor("#463627"), QColor("#e4bcc5")};
+    if (index == 0) {
+        setPalette(QPalette{});
+        annotationMenu_->setPalette(QPalette{});
+        scroll_->viewport()->setPalette(QPalette{});
+        updateToolIcons(palette().color(QPalette::WindowText));
+        return;
+    }
+
+    const QColor backgrounds[] = {QColor("#17191e"), QColor("#d4c3a3"), QColor("#21141d")};
+    const QColor foregrounds[] = {QColor("#dadde3"), QColor("#463627"), QColor("#e4bcc5")};
+    const QColor background = backgrounds[index - 1];
+    const QColor foreground = foregrounds[index - 1];
     QPalette colors = qApp->palette();
     for (auto role : {QPalette::Window, QPalette::Base, QPalette::Button})
-        colors.setColor(role, backgrounds[index]);
-    colors.setColor(QPalette::AlternateBase, backgrounds[index].lighter(110));
+        colors.setColor(role, background);
+    colors.setColor(QPalette::AlternateBase, background.lighter(110));
     for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
-        colors.setColor(role, foregrounds[index]);
+        colors.setColor(role, foreground);
     setPalette(colors);
     annotationMenu_->setPalette(colors);
     scroll_->viewport()->setPalette(colors);
-    updateToolIcons(foregrounds[index]);
+    updateToolIcons(foreground);
 }
 
 void ReaderWindow::updateToolIcons(QColor foreground)

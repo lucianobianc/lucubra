@@ -648,10 +648,16 @@ private slots:
         QTest::keyClick(view, Qt::Key_Escape);
         QVERIFY(action(window, "Navigate [Esc]")->isChecked());
         auto *themes = window.findChild<QComboBox *>("readingTheme");
+        const auto windowPalette = window.palette();
+        const auto menuPalette = menu->palette();
+        const auto viewportPalette = view->viewport()->palette();
         for (int expected : {1, 2, 3, 0}) {
             QTest::keyClicks(view, "t");
             QCOMPARE(themes->currentIndex(), expected);
         }
+        QCOMPARE(window.palette(), windowPalette);
+        QCOMPARE(menu->palette(), menuPalette);
+        QCOMPARE(view->viewport()->palette(), viewportPalette);
         command(window, "t burgundy");
         QCOMPARE(themes->currentIndex(), 3);
         command(window, "theme dark");
