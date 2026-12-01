@@ -674,6 +674,35 @@ private slots:
         QTest::keyClick(menu, Qt::Key_Escape);
         QVERIFY(!menu->isVisible());
     }
+    void tabCompletesCommandsAndArguments() {
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        auto *view = window.findChild<DocumentView *>();
+        auto *input = window.findChild<QLineEdit *>("pageCommand");
+        QTest::keyClicks(view, ":");
+        QTest::keyClicks(input, "r");
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QString(":recents"));
+        QVERIFY(input->hasFocus());
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QString(":rotate"));
+        QTest::keyClicks(input, " l");
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QString(":rotate left"));
+        QTest::keyClick(input, Qt::Key_Escape);
+        QVERIFY(!input->isVisible());
+
+        QTest::keyClicks(view, ":");
+        QTest::keyClicks(input, "pag");
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QString(":page"));
+        QTest::keyClicks(input, " 2");
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QString(":page 2"));
+        QTest::keyClick(input, Qt::Key_Return);
+        QCOMPARE(window.currentPage(), 1);
+    }
     void rotateDocumentViewAndAnnotations() {
         ReaderWindow window;
         activate(window);

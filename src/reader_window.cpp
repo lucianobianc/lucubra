@@ -39,6 +39,7 @@
 namespace {
 constexpr auto RecentFilesKey = "recentFiles";
 constexpr int RecentFilesLimit = 15;
+const QStringList ReadingModes = {"light", "dark", "sepia", "burgundy"};
 
 QStringList recentFiles()
 {
@@ -83,6 +84,8 @@ ReaderWindow::ReaderWindow(QWidget *parent) : QMainWindow(parent)
     position_ = new QLabel(QStringLiteral("Open a PDF with :open or Ctrl+O · :help for help"), this);
     statusBar()->addPermanentWidget(position_);
     connect(command_, &QLineEdit::returnPressed, this, &ReaderWindow::executeCommand);
+    connect(command_, &QLineEdit::textChanged, this, [this] { completionPrefixEnd_ = -1; });
+    connect(command_, &QLineEdit::cursorPositionChanged, this, [this] { completionPrefixEnd_ = -1; });
     connect(view_, &DocumentView::zoomRequested, this, [this](double steps) {
         setZoom(zoom_ + steps * DocumentView::ZoomStep);
     });
@@ -638,6 +641,41 @@ bool ReaderWindow::moveChapter(bool forward)
     return true;
 }
 
+void ReaderWindow::completeCommand()
+{
+    const QString text = command_->text();
+    if (command_->cursorPosition() != text.size()) return;
+
+    static const QRegularExpression input(
+        QStringLiteral(R"(^(\s*:?\s*)(\S*)(?:(\s+)(\S*))?$)"));
+    const auto match = input.match(text);
+    if (!match.hasMatch()) return;
+    const bool completingArgument = match.capturedStart(3) >= 0;
+    QStringList candidates;
+    if (!completingArgument) {
+        candidates = {"chapter", "double", "help", "open", "page", "quit",
+            "recents", "rotate", "save", "single", "theme", "wq", "write"};
+    } else {
+        const auto name = match.captured(2);
+        if (name == "rotate") candidates = {"right", "left"};
+        else if (name == "theme" || name == "t") candidates = ReadingModes;
+        else if (name == "chapter" || name == "c") candidates = {"next", "prev"};
+    }
+    const qsizetype start = match.capturedStart(completingArgument ? 4 : 2);
+    const bool cycling = completionPrefixEnd_ >= start;
+    const qsizetype end = cycling ? completionPrefixEnd_ : text.size();
+    const auto prefix = text.mid(start, end - start);
+    candidates.removeIf([&prefix](const QString &candidate) {
+        return !candidate.startsWith(prefix) || candidate == prefix;
+    });
+    if (candidates.isEmpty()) return;
+
+    const auto current = cycling ? candidates.indexOf(text.mid(start)) : -1;
+    const auto &completion = candidates[(current + 1) % candidates.size()];
+    command_->setText(text.left(start) + completion);
+    completionPrefixEnd_ = end;
+}
+
 void ReaderWindow::executeCommand()
 {
     QString value = command_->text().trimmed();
@@ -711,8 +749,7 @@ void ReaderWindow::executeCommand()
         return;
     }
     if (name == "t" || name == "theme") {
-        const QStringList themes = {"light", "dark", "sepia", "burgundy"};
-        const int theme = themes.indexOf(argument);
+        const int theme = ReadingModes.indexOf(argument);
         if (!argument.isEmpty() && theme < 0) {
             commandError(QStringLiteral("Reading modes: light, dark, sepia, burgundy."));
             return;
@@ -769,6 +806,10 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         return true;
     }
     if (QApplication::activePopupWidget()) return false;
+    if (object == command_ && key->key() == Qt::Key_Tab && key->modifiers() == Qt::NoModifier) {
+        completeCommand();
+        return true;
+    }
     if (qobject_cast<QLineEdit *>(QApplication::focusWidget()) ||
         key->modifiers().testFlag(Qt::ControlModifier) || key->modifiers().testFlag(Qt::AltModifier) ||
         key->modifiers().testFlag(Qt::MetaModifier)) return false;

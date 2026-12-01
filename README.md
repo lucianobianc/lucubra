@@ -103,6 +103,9 @@ PDF with an outline.
 
 ### Commands
 
+Press Tab while typing a command to complete its name or a supported keyword
+argument. Press Tab again to cycle through matches, and Enter to run the command.
+
 Type `:` to enter a command, then press Enter to run it or Esc to cancel.
 Page and chapter numbers start at 1.
 

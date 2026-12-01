@@ -48,6 +48,7 @@ private:
     void addAnnotation(const Annotation &mark);
     void eraseAnnotation(int index);
     void executeCommand();
+    void completeCommand();
     void showChapterList();
     bool moveChapter(bool forward);
     void commandError(const QString &message);
@@ -68,6 +69,7 @@ private:
     QColor annotationColor_ = QColor("#e5b93f");
     int readingTheme_ = 0;
     QLineEdit *command_;
+    qsizetype completionPrefixEnd_ = -1;
     QLabel *position_;
     QAction *navigateAction_;
     QAction *openAction_;
