@@ -16,8 +16,11 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSettings>
+#include <QStackedWidget>
 #include <QStatusBar>
 #include <QTimer>
 #include <QMenu>
@@ -32,13 +35,25 @@
 #include <algorithm>
 #include <functional>
 
+namespace {
+constexpr auto RecentFilesKey = "recentFiles";
+constexpr int RecentFilesLimit = 15;
+
+QStringList recentFiles()
+{
+    return QSettings().value(RecentFilesKey).toStringList();
+}
+}
+
 ReaderWindow::ReaderWindow(QWidget *parent) : QMainWindow(parent)
 {
     setWindowTitle(QStringLiteral("Nightreader — PDF reader"));
     resize(1100, 800);
     view_ = new DocumentView(this);
     scroll_ = view_;
-    setCentralWidget(scroll_);
+    centralPages_ = new QStackedWidget(this);
+    setCentralWidget(centralPages_);
+    centralPages_->addWidget(view_);
     outlineDock_ = new QDockWidget(QStringLiteral("Document outline"), this);
     outlineDock_->setObjectName("outlineDock");
     outlineTree_ = new QTreeWidget(outlineDock_);
@@ -58,6 +73,7 @@ ReaderWindow::ReaderWindow(QWidget *parent) : QMainWindow(parent)
     });
     createActions();
     createAnnotationTools();
+    createWelcomePage();
     command_ = new QLineEdit(this);
     command_->setObjectName("pageCommand");
     command_->setPlaceholderText(QStringLiteral(":page 123 · :chapter 3 · :c to list chapters · Esc to cancel"));
@@ -97,10 +113,12 @@ ReaderWindow::ReaderWindow(QWidget *parent) : QMainWindow(parent)
 
 void ReaderWindow::createActions()
 {
-    auto *open = new QAction(QStringLiteral("Open PDF"), this);
-    open->setShortcut(QKeySequence::Open);
-    addAction(open);
-    connect(open, &QAction::triggered, this, &ReaderWindow::openFilePicker);
+    openAction_ = new QAction(QStringLiteral("Open PDF…"), this);
+    openAction_->setShortcut(QKeySequence::Open);
+    addAction(openAction_);
+    connect(openAction_, &QAction::triggered, this, &ReaderWindow::openFilePicker);
+    recentsAction_ = new QAction(QStringLiteral("Open recent…"), this);
+    connect(recentsAction_, &QAction::triggered, this, &ReaderWindow::showRecentFiles);
     helpAction_ = new QAction(QStringLiteral("Help [?]"), this);
     addAction(helpAction_);
     connect(helpAction_, &QAction::triggered, this, [this] {
@@ -112,6 +130,7 @@ void ReaderWindow::createActions()
                ":c or :chapter: list chapters · :c 3: go to chapter\n"
                ":c next / :c prev: next/previous chapter\n"
                ":o or :open [path]: open PDF · :q or :quit: close the reader\n"
+               ":recents: choose a recently opened PDF\n"
                ":s/:save or :w/:write: save annotations · :wq: save and quit\n"
                ":h or :help: help · :t or :theme [light|dark|sepia|burgundy]: reading mode\n"
                "t: cycle reading modes · Tab: toggle outline\n"
@@ -131,7 +150,7 @@ void ReaderWindow::createAnnotationTools()
     auto *body = new QFrame(annotationMenu_);
     auto *layout = new QGridLayout(body);
     layout->setContentsMargins(8, 8, 8, 8);
-    auto addButton = [this, body, layout](QAction *action, ReaderIcon icon, int row, int column) {
+    auto addButton = [this, body, layout](QAction *action, ReaderIcon icon, int row, int column, int columns = 1) {
         iconActions_.append({action, icon});
         auto *button = new QToolButton(body);
         button->setDefaultAction(action);
@@ -140,7 +159,8 @@ void ReaderWindow::createAnnotationTools()
         button->setIconSize(QSize(24, 24));
         button->setMinimumSize(38, 38);
         button->setAccessibleName(action->text());
-        layout->addWidget(button, row, column);
+        layout->addWidget(button, row, column, 1, columns);
+        return button;
     };
     auto *tools = new QActionGroup(this);
     auto addTool = [this, tools, addButton](const QString &label, PageCanvas::Tool tool, int column) {
@@ -225,6 +245,8 @@ void ReaderWindow::createAnnotationTools()
     outline->setText(QStringLiteral("Outline [Tab]"));
     addButton(outline, ReaderIcon::Outline, 2, 3);
     addButton(helpAction_, ReaderIcon::Help, 2, 4);
+    addButton(openAction_, ReaderIcon::Open, 3, 0, 2)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    addButton(recentsAction_, ReaderIcon::Recents, 3, 2, 3)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     auto *contents = new QWidgetAction(annotationMenu_);
     contents->setDefaultWidget(body);
     annotationMenu_->addAction(contents);
@@ -273,8 +295,113 @@ void ReaderWindow::updateToolIcons(QColor foreground)
 
 void ReaderWindow::openFilePicker()
 {
+    annotationMenu_->hide();
     const auto path = QFileDialog::getOpenFileName(this, QStringLiteral("Open PDF"), {}, QStringLiteral("PDF documents (*.pdf)"));
     if (!path.isEmpty()) openDocument(path);
+}
+
+void ReaderWindow::populateRecentList(QListWidget *list, const QStringList &paths)
+{
+    list->setSpacing(3);
+    for (const auto &path : paths) {
+        const QFileInfo file(path);
+        auto *item = new QListWidgetItem(file.fileName() + '\n' + QDir::toNativeSeparators(file.absolutePath()), list);
+        item->setData(Qt::UserRole, path);
+        item->setToolTip(QDir::toNativeSeparators(path));
+    }
+    if (list->count()) list->setCurrentRow(0);
+}
+
+void ReaderWindow::createWelcomePage()
+{
+    auto *page = new QWidget(centralPages_);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(24, 32, 24, 24);
+    auto *panel = new QWidget(page);
+    panel->setMaximumWidth(680);
+    panel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    layout->addWidget(panel, 1, Qt::AlignHCenter);
+    auto *content = new QVBoxLayout(panel);
+    auto *open = new QToolButton(panel);
+    open->setDefaultAction(openAction_);
+    open->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    content->addWidget(open, 0, Qt::AlignLeft);
+    auto *title = new QLabel(QStringLiteral("Recent PDFs"), panel);
+    auto headingFont = title->font();
+    headingFont.setBold(true);
+    title->setFont(headingFont);
+    content->addWidget(title);
+
+    const auto paths = recentFiles();
+    if (paths.isEmpty()) {
+        content->addWidget(new QLabel(QStringLiteral("No recently opened PDFs."), panel));
+        content->addStretch();
+    } else {
+        auto *list = new QListWidget(panel);
+        list->setObjectName("welcomeRecentList");
+        list->setAccessibleName(title->text());
+        populateRecentList(list, paths);
+        content->addWidget(list, 1);
+        const auto openItem = [this](QListWidgetItem *item) {
+            if (centralPages_->currentWidget() != view_) openDocument(item->data(Qt::UserRole).toString());
+        };
+        connect(list, &QListWidget::itemClicked, this, openItem);
+        connect(list, &QListWidget::itemActivated, this, openItem);
+    }
+    centralPages_->addWidget(page);
+    centralPages_->setCurrentWidget(page);
+}
+
+void ReaderWindow::showRecentFiles()
+{
+    annotationMenu_->hide();
+    QDialog dialog(this);
+    dialog.setObjectName("recentFilesDialog");
+    dialog.setWindowTitle(QStringLiteral("Recent PDFs"));
+    dialog.resize(600, 420);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    list->setObjectName("recentFilesList");
+    list->setAccessibleName(dialog.windowTitle());
+    populateRecentList(list, recentFiles());
+    layout->addWidget(list);
+    auto *status = new QLabel(&dialog);
+    status->setTextFormat(Qt::PlainText);
+    status->setWordWrap(true);
+    status->setVisible(list->count() == 0);
+    status->setText(QStringLiteral("No recently opened PDFs."));
+    layout->addWidget(status);
+    connect(list, &QListWidget::currentItemChanged, status, &QWidget::hide);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Open | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+    auto *open = buttons->button(QDialogButtonBox::Open);
+    open->setEnabled(list->currentItem() != nullptr);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    const auto openItem = [this, &dialog, status](QListWidgetItem *item) {
+        const auto path = item->data(Qt::UserRole).toString();
+        if (!QFileInfo(path).isFile()) {
+            status->setText(QStringLiteral("File is unavailable: %1").arg(QDir::toNativeSeparators(path)));
+            status->show();
+        } else if (openDocument(path)) {
+            dialog.accept();
+        }
+    };
+    connect(list, &QListWidget::itemActivated, &dialog, openItem);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [list, openItem] {
+        if (auto *item = list->currentItem()) openItem(item);
+    });
+    list->setFocus();
+    dialog.exec();
+    if (document_.pageCount() > 0) view_->setFocus();
+}
+
+void ReaderWindow::rememberRecentFile(const QString &path)
+{
+    auto paths = recentFiles();
+    paths.removeAll(path);
+    paths.prepend(path);
+    QSettings().setValue(RecentFilesKey, paths.mid(0, RecentFilesLimit));
 }
 
 bool ReaderWindow::openDocument(const QString &path)
@@ -295,9 +422,11 @@ bool ReaderWindow::openDocument(const QString &path)
     chapters_ = document_.chapters();
     populateOutline();
     setWindowTitle(QFileInfo(path).fileName() + " — Nightreader");
+    centralPages_->setCurrentWidget(view_);
     view_->setAnnotations(annotations_.items);
     view_->setDocument(&document_);
     showPage(0);
+    rememberRecentFile(document_.path());
     return true;
 }
 
@@ -495,6 +624,12 @@ void ReaderWindow::executeCommand()
     const qsizetype separator = value.indexOf(QRegularExpression("\\s"));
     const QString name = separator < 0 ? value : value.left(separator);
     const QString argument = separator < 0 ? QString{} : value.mid(separator).trimmed();
+    if (name == "recents") {
+        if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :recents")); return; }
+        command_->hide();
+        recentsAction_->trigger();
+        return;
+    }
     if (name == "o" || name == "open") {
         command_->hide();
         if (argument.isEmpty()) openFilePicker();
@@ -588,7 +723,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         command_->hide();
         navigateAction_->trigger();
         pendingG_.invalidate();
-        scroll_->setFocus();
+        if (document_.pageCount() > 0) scroll_->setFocus();
         return true;
     }
     if (QApplication::activePopupWidget()) return false;
@@ -634,6 +769,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     else if (text == "a") showAnnotationTools(scroll_->viewport()->mapToGlobal(scroll_->viewport()->rect().center()));
     else if (text == "t") applyTheme((readingTheme_ + 1) % 4);
     else if (key->key() == Qt::Key_Tab) {
+        if (document_.pageCount() == 0) return false;
         if (outlineDock_->toggleViewAction()->isEnabled())
             outlineDock_->setVisible(!outlineDock_->isVisible());
     }

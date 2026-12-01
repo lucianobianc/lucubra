@@ -26,6 +26,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStatusBar>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -89,6 +90,9 @@ private:
 private slots:
     void initTestCase() {
         QVERIFY(directory_.isValid());
+        QCoreApplication::setOrganizationName("NightreaderTests");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory_.filePath("settings"));
         pdf_ = directory_.filePath("sample.pdf");
         QPdfWriter writer(pdf_);
         writer.setResolution(96);
@@ -625,7 +629,9 @@ private slots:
         QToolButton *highlight = nullptr;
         for (auto *button : menu->findChildren<QToolButton *>()) {
             QVERIFY(!button->icon().isNull());
-            QCOMPARE(button->toolButtonStyle(), Qt::ToolButtonIconOnly);
+            const auto label = button->defaultAction()->text();
+            QCOMPARE(button->toolButtonStyle(), label.startsWith("Open ") ?
+                Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
             QVERIFY(!button->accessibleName().isEmpty());
             QVERIFY(!button->toolTip().isEmpty());
             if (button->defaultAction()->text() == "Highlight") highlight = button;
@@ -661,6 +667,77 @@ private slots:
         QVERIFY(menu->isVisible());
         QTest::keyClick(menu, Qt::Key_Escape);
         QVERIFY(!menu->isVisible());
+    }
+    void recentFilesFromWelcomeCommandAndToolbox() {
+        QSettings().clear();
+        const auto other = directory_.filePath("another.pdf");
+        const auto missing = directory_.filePath("moved.pdf");
+        QVERIFY(QFile::copy(pdf_, other));
+        QVERIFY(QFile::copy(pdf_, missing));
+        {
+            ReaderWindow prior;
+            QVERIFY(prior.openDocument(pdf_));
+            QVERIFY(prior.openDocument(other));
+            QVERIFY(prior.openDocument(pdf_));
+            QVERIFY(prior.openDocument(missing));
+        }
+        QVERIFY(QFile::remove(missing));
+        ReaderWindow window;
+        activate(window);
+        auto *welcome = window.findChild<QListWidget *>("welcomeRecentList");
+        QVERIFY(welcome && welcome->isVisible());
+        QCOMPARE(welcome->count(), 3);
+        QCOMPARE(welcome->item(1)->data(Qt::UserRole).toString(), pdf_);
+        QVERIFY(welcome->item(1)->text().contains(directory_.path()));
+        QTest::mouseClick(welcome->viewport(), Qt::LeftButton, Qt::NoModifier,
+            welcome->visualItemRect(welcome->item(1)).center());
+        QVERIFY(!welcome->isVisible());
+        QVERIFY(window.windowTitle().startsWith("sample.pdf"));
+
+        bool sawUnavailable = false;
+        command(window, "recents", [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto *list = dialog->findChild<QListWidget *>("recentFilesList");
+            if (!list || list->count() != 3) { dialog->reject(); return; }
+            list->setCurrentRow(1);
+            QTest::keyClick(list, Qt::Key_Return);
+            for (auto *label : dialog->findChildren<QLabel *>())
+                sawUnavailable |= label->isVisible() && label->text().contains(missing);
+            if (!dialog->isVisible()) return;
+            list->setCurrentRow(2);
+            QTest::keyClick(list, Qt::Key_Return);
+            if (dialog->isVisible()) dialog->reject();
+        });
+        QVERIFY(sawUnavailable);
+        QVERIFY(window.windowTitle().startsWith("another.pdf"));
+
+        auto *view = window.findChild<DocumentView *>();
+        auto *menu = window.findChild<QMenu *>("annotationMenu");
+        for (const auto &label : {QStringLiteral("Open PDF…"), QStringLiteral("Open recent…")}) {
+            auto *canvas = view->pageCanvas(0);
+            const QPoint point(100, 100);
+            QContextMenuEvent context(QContextMenuEvent::Mouse, point, canvas->mapToGlobal(point));
+            QApplication::sendEvent(canvas, &context);
+            QApplication::processEvents();
+            QVERIFY(menu->isVisible());
+            QToolButton *target = nullptr;
+            for (auto *button : menu->findChildren<QToolButton *>())
+                if (button->defaultAction()->text() == label) target = button;
+            QVERIFY(target);
+            bool sawDialog = false;
+            QTimer::singleShot(0, [&] {
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dialog) return;
+                sawDialog = label == "Open PDF…" ? qobject_cast<QFileDialog *>(dialog) != nullptr :
+                    dialog->objectName() == "recentFilesDialog";
+                QTest::keyClick(dialog, Qt::Key_Escape);
+                if (dialog->isVisible()) dialog->reject();
+            });
+            QTest::mouseClick(target, Qt::LeftButton);
+            QVERIFY(sawDialog);
+            QVERIFY(!menu->isVisible());
+        }
     }
     void openHelpAndQuitCommands() {
         const QString path = directory_.filePath("with  spaces.pdf");

@@ -10,7 +10,9 @@ class QCloseEvent;
 class QDockWidget;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QScrollArea;
+class QStackedWidget;
 class QMenu;
 class QComboBox;
 class QTreeWidget;
@@ -27,10 +29,14 @@ protected:
 private:
     void createActions();
     void createAnnotationTools();
+    void createWelcomePage();
     void showAnnotationTools(QPoint globalPosition);
     void applyTheme(int index);
     void updateToolIcons(QColor foreground);
     void openFilePicker();
+    void showRecentFiles();
+    void populateRecentList(QListWidget *list, const QStringList &paths);
+    void rememberRecentFile(const QString &path);
     void showPage(int page, bool bottom = false);
     void scrollVertical(int amount);
     void setZoom(double zoom);
@@ -50,6 +56,7 @@ private:
     QVector<Chapter> chapters_;
     DocumentView *view_;
     QScrollArea *scroll_;
+    QStackedWidget *centralPages_;
     QDockWidget *outlineDock_;
     QTreeWidget *outlineTree_;
     QMenu *annotationMenu_;
@@ -63,6 +70,8 @@ private:
     QLineEdit *command_;
     QLabel *position_;
     QAction *navigateAction_;
+    QAction *openAction_;
+    QAction *recentsAction_;
     QAction *helpAction_;
     int page_ = 0;
     double zoom_ = 1.0;

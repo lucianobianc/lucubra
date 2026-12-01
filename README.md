@@ -83,6 +83,12 @@ Pages appear one below the other, so you can see the end of one and the beginnin
 of the next together. Use the mouse wheel or `j`/`k` to scroll continuously.
 `J` and `K` jump to the next or previous page.
 
+Start Nightreader without a PDF to see the most recently opened files. Click a
+file to reopen it, or choose **Open PDF…** to browse. While reading, right-click
+a page for **Open PDF…** and **Open recent…**. The recent-files dialog also opens
+with `:recents`. Double-click a file or press Enter to open it, and press Esc to
+close the list.
+
 The outline sidebar opens automatically only when the PDF has an outline.
 Chapters follow the first level of the document outline. From within a chapter,
 `H` returns to its beginning; press it again to reach the preceding chapter.
@@ -98,6 +104,7 @@ Page and chapter numbers start at 1.
 | --- | --- |
 | `:o`, `:open` | Open the file picker |
 | `:o document.pdf`, `:open document.pdf` | Open a PDF by path |
+| `:recents` | Choose a recently opened PDF |
 | `:s`, `:save`, `:w`, `:write` | Save annotations |
 | `:wq` | Save annotations and close the reader |
 | `:q`, `:quit` | Close the reader |

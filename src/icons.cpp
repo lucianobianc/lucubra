@@ -60,6 +60,15 @@ void drawIcon(QPainter &painter, ReaderIcon icon, QColor foreground)
     case ReaderIcon::Outline:
         for (int y : {6, 12, 18}) { painter.drawPoint(4, y); painter.drawLine(9, y, 20, y); }
         break;
+    case ReaderIcon::Open:
+        painter.drawPolyline(QPolygonF{{3, 19}, {3, 6}, {10, 6}, {13, 9}, {20, 9}, {20, 11}});
+        painter.drawPolygon(QPolygonF{{3, 19}, {6, 11}, {22, 11}, {19, 19}});
+        break;
+    case ReaderIcon::Recents:
+        painter.drawPolyline(QPolygonF{{14, 19}, {3, 19}, {3, 6}, {10, 6}, {13, 9}, {20, 9}, {20, 12}});
+        painter.drawEllipse(QRectF(12, 12, 10, 10));
+        painter.drawPolyline(QPolygonF{{17, 14}, {17, 17}, {19, 17}});
+        break;
     case ReaderIcon::Help:
         painter.drawEllipse(QRectF(3, 3, 18, 18));
         painter.drawArc(QRectF(9, 6, 6, 7), 0, 180 * 16);
