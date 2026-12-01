@@ -33,6 +33,7 @@
 #include <QRegularExpression>
 #include <QDir>
 #include <QTreeWidget>
+#include <QTextBrowser>
 #include <algorithm>
 #include <functional>
 
@@ -154,25 +155,56 @@ void ReaderWindow::createActions()
     addAction(helpAction_);
     connect(helpAction_, &QAction::triggered, this, [this] {
         annotationMenu_->hide();
-        QMessageBox::information(this, QStringLiteral("Using Nightreader"),
-            QStringLiteral("hjkl: scroll continuously · J/K: next/previous page\n"
-               "H/L: previous/next chapter · d/u: half a screen · gg/G: first/last page\n"
-               ":12, :#12, :p 12 or :page 12: go to page\n"
-               ":c or :chapter: list chapters · :c 3: go to chapter\n"
-               ":c next / :c prev: next/previous chapter\n"
-               ":o or :open [path]: open PDF · :q or :quit: close the reader\n"
-               ":recents: choose a recently opened PDF\n"
-               "1 or :single: single-page view · 2 or :double: two-page view\n"
-               "r / R: rotate clockwise / counterclockwise · :rotate [right|left]\n"
-               ":s/:save or :w/:write: save annotations · :wq: save and quit\n"
-               ":h or :help: help · :t or :theme [light|dark|sepia|burgundy]: reading mode\n"
-               "t: cycle reading modes · Tab: toggle outline\n"
-               "+/− or Ctrl + mouse wheel: zoom\n"
-               "Right-click or a: annotation tools · Esc: navigate/cancel\n"
-               "Ctrl+Z: undo the last annotation change · Ctrl+S: save annotations\n\n"
-               "Highlight: drag a rectangle. Draw: drag a freehand stroke.\n"
-               "Text: drag a box and enter text. Eraser: click or drag over annotations.\n"
-               "Annotations are saved to <PDF>.nightreader.json. The original PDF is never modified."));
+        QDialog dialog(this);
+        dialog.setWindowTitle(QStringLiteral("Using Nightreader"));
+        dialog.resize(680, 600);
+        auto *layout = new QVBoxLayout(&dialog);
+        auto *guide = new QTextBrowser(&dialog);
+        guide->setHtml(QStringLiteral(R"(
+<h2>Open PDFs and run commands</h2>
+<ul>
+<li><b>Ctrl+O</b> or <code>:open</code> opens the file picker.
+Use <code>:open "file path.pdf"</code> to open by path. <code>:o</code> works too.</li>
+<li><code>:recents</code> lists recent PDFs. Use <b>j</b> and <b>k</b> to move,
+<b>Enter</b> to open, <b>1–9</b> for direct access, or <code>:1</code> through <code>:15</code> followed by Enter.
+These shortcuts also work on the start screen.</li>
+<li>Type <b>:</b> to enter a command, <b>Tab</b> to complete or cycle through matches,
+<b>Enter</b> to run it, and <b>Esc</b> to cancel. <code>:q</code> or <code>:quit</code> closes the reader.</li>
+</ul>
+<h2>Navigate a PDF</h2>
+<ul>
+<li><b>h j k l</b> scroll left, down, up, and right. <b>d / u</b> scroll half a screen.</li>
+<li><b>J / K</b> go to the next or previous page. <b>gg / G</b> go to the first page or the end.
+<code>:12</code>, <code>:#12</code>, <code>:p 12</code>, or <code>:page 12</code> go to page 12.</li>
+<li><b>Tab</b> toggles the outline while reading. <b>H / L</b> go to the previous or next chapter start.
+<code>:chapter</code> lists chapters. Add <code>3</code>, <code>next</code>, or <code>prev</code> to jump.
+<code>:c</code> is shorthand for <code>:chapter</code>.</li>
+</ul>
+<h2>Change the view</h2>
+<ul>
+<li><b>+ / −</b> or <b>Ctrl + mouse wheel</b> zooms in or out.</li>
+<li><b>1 / 2</b> or <code>:single</code> / <code>:double</code> switches between one and two pages.</li>
+<li><b>r / R</b> or <code>:rotate right</code> / <code>:rotate left</code> rotates 90° clockwise or counterclockwise.
+<code>:rotate</code> also rotates clockwise.</li>
+<li><b>t</b> cycles reading modes. Use <code>:theme light</code>, <code>:theme dark</code>,
+<code>:theme sepia</code>, or <code>:theme burgundy</code> to choose a mode. <code>:t</code> works too.</li>
+</ul>
+<h2>Annotate</h2>
+<ul>
+<li><b>Right-click</b> or press <b>a</b> for the toolbox. Hover over an icon for its name.
+<b>Esc</b> returns to navigation.</li>
+<li>Drag for a highlight, freehand stroke, or text box. Click or drag with the eraser.
+<b>Ctrl+Z</b> undoes the last annotation change.</li>
+<li>Annotations are stored alongside the PDF in <code>&lt;PDF&gt;.nightreader.json</code>.
+Use <b>Ctrl+S</b>, <code>:save</code>, or <code>:write</code> to save and <code>:wq</code> to save and quit.
+<code>:s</code> and <code>:w</code> also save.</li>
+</ul>)"));
+        layout->addWidget(guide);
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+        layout->addWidget(buttons);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        guide->setFocus();
+        dialog.exec();
     });
 }
 
@@ -183,7 +215,7 @@ void ReaderWindow::createAnnotationTools()
     auto *body = new QFrame(annotationMenu_);
     auto *layout = new QGridLayout(body);
     layout->setContentsMargins(8, 8, 8, 8);
-    auto addButton = [this, body, layout](QAction *action, ReaderIcon icon, int row, int column, int columns = 1) {
+    auto addButton = [this, body, layout](QAction *action, ReaderIcon icon, int row, int column) {
         iconActions_.append({action, icon});
         auto *button = new QToolButton(body);
         button->setDefaultAction(action);
@@ -192,18 +224,16 @@ void ReaderWindow::createAnnotationTools()
         button->setIconSize(QSize(24, 24));
         button->setMinimumSize(38, 38);
         button->setAccessibleName(action->text());
-        layout->addWidget(button, row, column, 1, columns);
-        return button;
+        layout->addWidget(button, row, column);
     };
     auto *tools = new QActionGroup(this);
-    auto addTool = [this, tools, addButton](const QString &label, PageCanvas::Tool tool, int column) {
+    auto addTool = [this, tools, addButton](const QString &label, PageCanvas::Tool tool,
+                       ReaderIcon icon, int row, int column) {
         auto *action = new QAction(label, this);
         action->setCheckable(true);
         tools->addAction(action);
         addAction(action);
-        const ReaderIcon icons[] = {ReaderIcon::Navigate, ReaderIcon::Highlight, ReaderIcon::Draw,
-            ReaderIcon::Text, ReaderIcon::Eraser};
-        addButton(action, icons[column], 0, column);
+        addButton(action, icon, row, column);
         if (tool != PageCanvas::Tool::Navigate) annotationActions_.append(action);
         connect(action, &QAction::triggered, this, [this, tool] {
             annotationMenu_->hide();
@@ -212,14 +242,14 @@ void ReaderWindow::createAnnotationTools()
         });
         return action;
     };
-    navigateAction_ = addTool(QStringLiteral("Navigate [Esc]"), PageCanvas::Tool::Navigate, 0);
+    navigateAction_ = addTool(QStringLiteral("Navigate [Esc]"), PageCanvas::Tool::Navigate, ReaderIcon::Navigate, 0, 0);
     navigateAction_->setChecked(true);
-    addTool(QStringLiteral("Highlight"), PageCanvas::Tool::Highlight, 1);
-    addTool(QStringLiteral("Draw"), PageCanvas::Tool::Ink, 2);
-    addTool(QStringLiteral("Text"), PageCanvas::Tool::Text, 3);
-    addTool(QStringLiteral("Eraser"), PageCanvas::Tool::Eraser, 4);
+    addTool(QStringLiteral("Highlight"), PageCanvas::Tool::Highlight, ReaderIcon::Highlight, 2, 0);
+    addTool(QStringLiteral("Draw"), PageCanvas::Tool::Ink, ReaderIcon::Draw, 2, 1);
+    addTool(QStringLiteral("Text"), PageCanvas::Tool::Text, ReaderIcon::Text, 2, 2);
+    addTool(QStringLiteral("Eraser"), PageCanvas::Tool::Eraser, ReaderIcon::Eraser, 2, 3);
     auto *color = new QAction(QStringLiteral("Color…"), this);
-    addButton(color, ReaderIcon::Color, 1, 0);
+    addButton(color, ReaderIcon::Color, 3, 0);
     annotationActions_.append(color);
     connect(color, &QAction::triggered, this, [this] {
         annotationMenu_->hide();
@@ -238,7 +268,7 @@ void ReaderWindow::createAnnotationTools()
     strokeSelector_->setToolTip(QStringLiteral("Stroke thickness"));
     strokeSelector_->setIconSize(QSize(24, 24));
     strokeSelector_->setCurrentIndex(1);
-    layout->addWidget(strokeSelector_, 1, 1, 1, 2);
+    layout->addWidget(strokeSelector_, 3, 1, 1, 2);
     connect(strokeSelector_, &QComboBox::currentIndexChanged, this, [this](int index) {
         view_->setPenWidth(index == 0 ? 0.002 : index == 1 ? 0.004 : 0.008);
         const auto name = strokeSelector_->itemData(index, Qt::AccessibleTextRole).toString();
@@ -248,19 +278,19 @@ void ReaderWindow::createAnnotationTools()
     auto *undoAction = new QAction(QStringLiteral("Undo"), this);
     undoAction->setShortcut(QKeySequence::Undo);
     addAction(undoAction);
-    addButton(undoAction, ReaderIcon::Undo, 1, 3);
+    addButton(undoAction, ReaderIcon::Undo, 3, 3);
     annotationActions_.append(undoAction);
     connect(undoAction, &QAction::triggered, this, [this] { annotationMenu_->hide(); undo(); });
     auto *save = new QAction(QStringLiteral("Save"), this);
     save->setShortcut(QKeySequence::Save);
     addAction(save);
-    addButton(save, ReaderIcon::Save, 1, 4);
+    addButton(save, ReaderIcon::Save, 3, 4);
     annotationActions_.append(save);
     connect(save, &QAction::triggered, this, [this] { annotationMenu_->hide(); saveAnnotations(true); });
     readingModeIcon_ = new QLabel(body);
     readingModeIcon_->setAlignment(Qt::AlignCenter);
     readingModeIcon_->setToolTip(QStringLiteral("Reading mode"));
-    layout->addWidget(readingModeIcon_, 2, 0);
+    layout->addWidget(readingModeIcon_, 1, 0);
     themeSelector_ = new QComboBox(body);
     themeSelector_->setObjectName("readingTheme");
     for (const auto &name : {QStringLiteral("Light"), QStringLiteral("Dark"), QStringLiteral("Sepia"), QStringLiteral("Burgundy")}) {
@@ -272,14 +302,14 @@ void ReaderWindow::createAnnotationTools()
     themeSelector_->setAccessibleName(QStringLiteral("Reading mode"));
     themeSelector_->setToolTip(QStringLiteral("Reading mode"));
     themeSelector_->setIconSize(QSize(24, 24));
-    layout->addWidget(themeSelector_, 2, 1, 1, 2);
+    layout->addWidget(themeSelector_, 1, 1, 1, 2);
     connect(themeSelector_, &QComboBox::currentIndexChanged, this, &ReaderWindow::applyTheme);
     auto *outline = outlineDock_->toggleViewAction();
     outline->setText(QStringLiteral("Outline [Tab]"));
-    addButton(outline, ReaderIcon::Outline, 2, 3);
-    addButton(helpAction_, ReaderIcon::Help, 2, 4);
-    addButton(recentsAction_, ReaderIcon::Recents, 3, 0, 2)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    addButton(twoPageAction_, ReaderIcon::TwoPages, 3, 2, 3)->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    addButton(recentsAction_, ReaderIcon::Recents, 0, 1);
+    addButton(outline, ReaderIcon::Outline, 0, 2);
+    addButton(twoPageAction_, ReaderIcon::TwoPages, 0, 3);
+    addButton(helpAction_, ReaderIcon::Help, 0, 4);
     auto *contents = new QWidgetAction(annotationMenu_);
     contents->setDefaultWidget(body);
     annotationMenu_->addAction(contents);

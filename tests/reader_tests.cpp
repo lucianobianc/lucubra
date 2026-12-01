@@ -32,6 +32,7 @@
 #include <QTest>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QTextBrowser>
 #include <functional>
 
 class ReaderTests : public QObject {
@@ -629,9 +630,7 @@ private slots:
         QToolButton *highlight = nullptr;
         for (auto *button : menu->findChildren<QToolButton *>()) {
             QVERIFY(!button->icon().isNull());
-            const auto label = button->defaultAction()->text();
-            QCOMPARE(button->toolButtonStyle(), label.startsWith("Open ") || label == "Two-page view" ?
-                Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+            QCOMPARE(button->toolButtonStyle(), Qt::ToolButtonIconOnly);
             QVERIFY(!button->accessibleName().isEmpty());
             QVERIFY(!button->toolTip().isEmpty());
             if (button->defaultAction()->text() == "Highlight") highlight = button;
@@ -962,8 +961,11 @@ private slots:
         for (const auto &alias : {"h", "help"}) {
             bool sawHelp = false;
             command(window, alias, [&] {
-                auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-                sawHelp = dialog && dialog->text().contains(":open");
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                auto *guide = dialog ? dialog->findChild<QTextBrowser *>() : nullptr;
+                const auto text = guide ? guide->toPlainText() : QString{};
+                sawHelp = text.contains(":open") && text.contains(":recents") &&
+                    text.contains(":15") && text.contains("Tab") && text.contains(":rotate left");
                 if (auto *active = qobject_cast<QDialog *>(QApplication::activeModalWidget())) active->accept();
             });
             QVERIFY(sawHelp);
