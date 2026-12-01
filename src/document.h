@@ -1,4 +1,5 @@
 #pragma once
+#include "text_glyph.h"
 #include <QImage>
 #include <QString>
 #include <memory>
@@ -15,6 +16,7 @@ public:
     int pageCount() const;
     QImage render(int page, double zoom) const;
     QSizeF pageSize(int page) const;
+    QVector<TextGlyph> textGlyphs(int page) const;
     static QSize rasterSize(QSizeF points, double zoom);
     static QSize displaySize(QSizeF points, double zoom);
     QVector<Poppler::OutlineItem> outline() const;

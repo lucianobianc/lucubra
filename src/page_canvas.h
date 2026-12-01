@@ -1,5 +1,6 @@
 #pragma once
 #include "annotations.h"
+#include "text_glyph.h"
 #include <QWidget>
 #include <QImage>
 #include <QTransform>
@@ -22,9 +23,13 @@ public:
     void setColor(QColor color) { color_ = color; }
     void setPenWidth(double width) { penWidth_ = width; }
     void setAnnotations(QVector<Annotation> marks);
+    void setTextGlyphs(QVector<TextGlyph> glyphs);
+    void clearTextSelection();
+    QString selectedText() const;
     static QImage applyTheme(const QImage &source, Theme theme);
 signals:
     void pageActivated(int page);
+    void textSelectionRequested();
     void annotationCreated(const Annotation &mark);
     void textBoxRequested(const Annotation &box);
     void annotationEraseRequested(int index);
@@ -37,9 +42,16 @@ private:
     void eraseAt(QPointF point);
     QPointF normalized(const QPointF &point) const;
     QTransform pageTransform() const;
+    int nearestGlyph(QPointF point, double maximumDistance) const;
+    void extendTextSelection(QPointF point);
     void paintAnnotation(QPainter &painter, const Annotation &mark) const;
     QImage original_, display_;
     QVector<Annotation> marks_;
+    QVector<TextGlyph> glyphs_;
+    QPointF selectionStart_;
+    int selectionAnchor_ = -1;
+    int selectionEnd_ = -1;
+    bool selectingText_ = false;
     Annotation draft_;
     Theme theme_ = Theme::Light;
     Tool tool_ = Tool::Navigate;

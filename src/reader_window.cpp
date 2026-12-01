@@ -2,6 +2,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QClipboard>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDockWidget>
@@ -145,6 +146,14 @@ void ReaderWindow::createActions()
     open->setShortcut(QKeySequence::Open);
     addAction(open);
     connect(open, &QAction::triggered, this, &ReaderWindow::openFilePicker);
+    auto *copy = new QAction(QStringLiteral("Copy selected text"), view_);
+    copy->setShortcut(QKeySequence::Copy);
+    copy->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    view_->addAction(copy);
+    connect(copy, &QAction::triggered, this, [this] {
+        const auto text = view_->selectedText();
+        if (!text.isEmpty()) QApplication::clipboard()->setText(text);
+    });
     recentsAction_ = new QAction(QStringLiteral("Open recent…"), this);
     connect(recentsAction_, &QAction::triggered, this, &ReaderWindow::showRecentFiles);
     twoPageAction_ = new QAction(QStringLiteral("Two-page view"), this);
@@ -179,6 +188,7 @@ These shortcuts also work on the start screen.</li>
 <li><b>Tab</b> toggles the outline while reading. <b>H / L</b> go to the previous or next chapter start.
 <code>:chapter</code> lists chapters. Add <code>3</code>, <code>next</code>, or <code>prev</code> to jump.
 <code>:c</code> is shorthand for <code>:chapter</code>.</li>
+<li>In navigation mode, drag across text on a page to select it. Press <b>Ctrl+C</b> to copy.</li>
 </ul>
 <h2>Change the view</h2>
 <ul>
@@ -897,6 +907,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         if (auto *popup = QApplication::activePopupWidget(); popup && popup != annotationMenu_) return false;
         annotationMenu_->hide();
         command_->hide();
+        view_->clearTextSelection();
         navigateAction_->trigger();
         pendingG_.invalidate();
         if (document_.pageCount() > 0) scroll_->setFocus();

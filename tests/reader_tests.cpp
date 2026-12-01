@@ -5,6 +5,7 @@
 #include <QAction>
 #include <QAbstractButton>
 #include <QComboBox>
+#include <QClipboard>
 #include <QCryptographicHash>
 #include <QDockWidget>
 #include <QFile>
@@ -672,6 +673,36 @@ private slots:
         QVERIFY(menu->isVisible());
         QTest::keyClick(menu, Qt::Key_Escape);
         QVERIFY(!menu->isVisible());
+    }
+    void selectAndCopyPdfText() {
+        Document document;
+        QString error;
+        QVERIFY(document.open(pdf_, error));
+        const auto glyphs = document.textGlyphs(0);
+        QVERIFY(glyphs.size() >= 11);
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        auto *view = window.findChild<DocumentView *>();
+        auto *page = view->pageCanvas(0);
+        const QSize size = page->size();
+        const auto pixel = [&glyphs, size](int index, bool rotated) {
+            const auto point = glyphs[index].bounds.center();
+            return rotated ? QPoint(qRound((1 - point.y()) * size.height()), qRound(point.x() * size.width())) :
+                QPoint(qRound(point.x() * size.width()), qRound(point.y() * size.height()));
+        };
+        drag(*page, pixel(0, false), pixel(10, false));
+        QCOMPARE(view->selectedText(), QString("Readable PDF"));
+        QTest::keyClick(view, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QApplication::clipboard()->text(), QString("Readable PDF"));
+
+        QTest::keyClicks(view, "r");
+        drag(*page, pixel(10, true), pixel(8, true));
+        QCOMPARE(view->selectedText(), QString("PDF"));
+        QTest::keyClick(view, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QApplication::clipboard()->text(), QString("PDF"));
+        QTest::keyClick(view, Qt::Key_Escape);
+        QVERIFY(view->selectedText().isEmpty());
     }
     void tabCompletesCommandsAndArguments() {
         ReaderWindow window;

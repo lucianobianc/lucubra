@@ -46,6 +46,42 @@ QSizeF Document::pageSize(int index) const
     return page ? page->pageSizeF() : QSizeF{};
 }
 
+QVector<TextGlyph> Document::textGlyphs(int index) const
+{
+    if (!pdf_ || index < 0 || index >= pageCount()) return {};
+    const auto page = pdf_->page(index);
+    if (!page || page->pageSizeF().isEmpty()) return {};
+
+    const QSizeF size = page->pageSizeF();
+    QVector<TextGlyph> glyphs;
+    const auto boxes = page->textList();
+    const Poppler::TextBox *previous = nullptr;
+    for (const auto &box : boxes) {
+        const QString text = box->text();
+        if (text.isEmpty()) continue;
+        const QRectF word = box->boundingBox();
+        if (previous) {
+            const QRectF prior = previous->boundingBox();
+            const bool newLine = std::abs(word.center().y() - prior.center().y()) >
+                std::max(word.height(), prior.height()) / 2;
+            if (newLine) glyphs.last().separatorAfter = QLatin1Char('\n');
+            else if (previous->hasSpaceAfter()) glyphs.last().separatorAfter = QLatin1Char(' ');
+        }
+        for (qsizetype offset = 0, character = 0; offset < text.size(); ++character) {
+            const int length = text.at(offset).isHighSurrogate() && offset + 1 < text.size() &&
+                text.at(offset + 1).isLowSurrogate() ? 2 : 1;
+            QRectF bounds = box->charBoundingBox(character);
+            if (bounds.isEmpty()) bounds = word;
+            bounds = QRectF(bounds.x() / size.width(), bounds.y() / size.height(),
+                bounds.width() / size.width(), bounds.height() / size.height());
+            glyphs.append({bounds, text.mid(offset, length), {}});
+            offset += length;
+        }
+        previous = box.get();
+    }
+    return glyphs;
+}
+
 QSize Document::rasterSize(QSizeF points, double zoom)
 {
     if (points.isEmpty()) return {1, 1};

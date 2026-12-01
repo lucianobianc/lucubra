@@ -22,6 +22,8 @@ public:
     void setColor(QColor color);
     void setPenWidth(double width);
     void setAnnotations(QVector<Annotation> marks);
+    QString selectedText() const;
+    void clearTextSelection();
     int currentPage() const { return currentPage_; }
     PageCanvas *pageCanvas(int page) const;
 signals:
@@ -44,6 +46,7 @@ private:
     void updateCurrentPage();
     void setCurrentPage(int page);
     QWidget *pagesWidget_;
+    PageCanvas *textSelectionPage_ = nullptr;
     const Document *document_ = nullptr;
     QVector<PageCanvas *> pages_;
     QVector<QSizeF> pageSizes_;

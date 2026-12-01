@@ -77,6 +77,7 @@ to find the application.
 | `1`, `2` | Switch to single-page or two-page view |
 | `r`, `R` | Rotate the document view 90° clockwise / counterclockwise |
 | `Ctrl+O` | Open a PDF |
+| `Ctrl+C` | Copy selected PDF text |
 | `Ctrl+S` | Save annotations |
 | `Ctrl+Z` | Undo an annotation change |
 | `?` | Show help |
@@ -84,6 +85,10 @@ to find the application.
 Pages appear one below the other, so you can see the end of one and the beginning
 of the next together. Use the mouse wheel or `j`/`k` to scroll continuously.
 `J` and `K` jump to the next or previous page.
+
+In navigation mode, drag across text on a page to select it and press Ctrl+C
+to copy it. Selection works within one page at a time and requires a text layer
+in the PDF.
 
 In two-page view, the cover stays on its own and the remaining pages appear in
 continuous rows of 2–3, 4–5, and so on. Use **Two-page view** in the right-click

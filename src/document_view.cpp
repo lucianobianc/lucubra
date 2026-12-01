@@ -33,6 +33,7 @@ void DocumentView::setDocument(const Document *document)
 {
     renderTimer_.stop();
     positioning_ = true;
+    textSelectionPage_ = nullptr;
     qDeleteAll(pages_);
     pages_.clear();
     pageSizes_.clear();
@@ -54,6 +55,13 @@ void DocumentView::setDocument(const Document *document)
             emit annotationToolsRequested(canvas->mapToGlobal(point));
         });
         connect(canvas, &PageCanvas::pageActivated, this, &DocumentView::setCurrentPage);
+        connect(canvas, &PageCanvas::textSelectionRequested, this, [this, canvas] {
+            setFocus();
+            if (textSelectionPage_ == canvas) return;
+            clearTextSelection();
+            textSelectionPage_ = canvas;
+            canvas->setTextGlyphs(document_->textGlyphs(canvas->pageNumber()));
+        });
         connect(canvas, &PageCanvas::annotationCreated, this, &DocumentView::annotationCreated);
         connect(canvas, &PageCanvas::textBoxRequested, this, &DocumentView::textBoxRequested);
         connect(canvas, &PageCanvas::annotationEraseRequested, this, &DocumentView::annotationEraseRequested);
@@ -273,8 +281,21 @@ void DocumentView::setTheme(PageCanvas::Theme theme)
 
 void DocumentView::setTool(PageCanvas::Tool tool)
 {
+    if (tool != PageCanvas::Tool::Navigate) clearTextSelection();
     tool_ = tool;
     for (auto *canvas : pages_) canvas->setTool(tool);
+}
+
+QString DocumentView::selectedText() const
+{
+    return textSelectionPage_ ? textSelectionPage_->selectedText() : QString{};
+}
+
+void DocumentView::clearTextSelection()
+{
+    if (!textSelectionPage_) return;
+    textSelectionPage_->setTextGlyphs({});
+    textSelectionPage_ = nullptr;
 }
 
 void DocumentView::setColor(QColor color)

@@ -3,6 +3,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <algorithm>
+#include <limits>
 
 PageCanvas::PageCanvas(QWidget *parent) : QWidget(parent)
 {
@@ -19,6 +20,7 @@ void PageCanvas::setPage(QImage image, int page)
 void PageCanvas::preparePage(int page, QSize size, int quarterTurns)
 {
     releaseImage();
+    selectingText_ = false;
     page_ = page;
     quarterTurns_ = quarterTurns;
     pageSize_ = size.expandedTo(QSize(1, 1));
@@ -78,6 +80,59 @@ void PageCanvas::setTool(Tool tool)
 
 void PageCanvas::setAnnotations(QVector<Annotation> marks) { marks_ = std::move(marks); update(); }
 
+void PageCanvas::setTextGlyphs(QVector<TextGlyph> glyphs)
+{
+    glyphs_ = std::move(glyphs);
+    clearTextSelection();
+}
+
+void PageCanvas::clearTextSelection()
+{
+    selectionAnchor_ = selectionEnd_ = -1;
+    selectingText_ = false;
+    update();
+}
+
+QString PageCanvas::selectedText() const
+{
+    QString text;
+    if (selectionEnd_ < 0) return text;
+    const auto [first, last] = std::minmax(selectionAnchor_, selectionEnd_);
+    for (int i = first; i <= last; ++i) {
+        text += glyphs_[i].text;
+        if (i < last && !glyphs_[i].separatorAfter.isNull()) text += glyphs_[i].separatorAfter;
+    }
+    return text;
+}
+
+int PageCanvas::nearestGlyph(QPointF point, double maximumDistance) const
+{
+    point = pageTransform().inverted().map(point);
+    const auto scale = QTransform::fromScale(pageSize_.width(), pageSize_.height());
+    double bestDistance = maximumDistance * maximumDistance;
+    int nearest = -1;
+    for (int i = 0; i < glyphs_.size(); ++i) {
+        const QRectF bounds = scale.mapRect(glyphs_[i].bounds);
+        const double dx = point.x() - std::clamp(point.x(), bounds.left(), bounds.right());
+        const double dy = point.y() - std::clamp(point.y(), bounds.top(), bounds.bottom());
+        const double distance = dx * dx + dy * dy;
+        if (distance < bestDistance) {
+            nearest = i;
+            bestDistance = distance;
+        }
+    }
+    return nearest;
+}
+
+void PageCanvas::extendTextSelection(QPointF point)
+{
+    if (selectionEnd_ < 0 && (point - selectionStart_).manhattanLength() < 2) return;
+    const int end = nearestGlyph(point, std::numeric_limits<double>::infinity());
+    if (end == selectionEnd_) return;
+    selectionEnd_ = end;
+    update();
+}
+
 void PageCanvas::paintAnnotation(QPainter &painter, const Annotation &mark) const
 {
     if (mark.page != page_ || mark.points.size() < 2) return;
@@ -113,6 +168,14 @@ void PageCanvas::paintEvent(QPaintEvent *)
     else painter.drawImage(pageRect, display_);
     for (const auto &mark : marks_) paintAnnotation(painter, mark);
     if (drawing_) paintAnnotation(painter, draft_);
+    if (selectionEnd_ >= 0) {
+        QColor color = palette().highlight().color();
+        color.setAlpha(110);
+        const auto scale = QTransform::fromScale(pageSize_.width(), pageSize_.height());
+        const auto [first, last] = std::minmax(selectionAnchor_, selectionEnd_);
+        for (int i = first; i <= last; ++i)
+            painter.fillRect(scale.mapRect(glyphs_[i].bounds), color);
+    }
 }
 
 QTransform PageCanvas::pageTransform() const
@@ -133,7 +196,15 @@ QPointF PageCanvas::normalized(const QPointF &point) const
 void PageCanvas::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton || event->button() == Qt::RightButton) emit pageActivated(page_);
-    if (event->button() != Qt::LeftButton || tool_ == Tool::Navigate || original_.isNull()) return;
+    if (event->button() != Qt::LeftButton || original_.isNull()) return;
+    if (tool_ == Tool::Navigate) {
+        emit textSelectionRequested();
+        clearTextSelection();
+        selectionStart_ = event->position();
+        selectionAnchor_ = nearestGlyph(selectionStart_, 6);
+        selectingText_ = selectionAnchor_ >= 0;
+        return;
+    }
     if (tool_ == Tool::Eraser) { eraseAt(event->position()); return; }
     drawing_ = true;
     draft_ = Annotation{page_, tool_ == Tool::Highlight ? Annotation::Kind::Highlight :
@@ -145,6 +216,10 @@ void PageCanvas::mousePressEvent(QMouseEvent *event)
 
 void PageCanvas::mouseMoveEvent(QMouseEvent *event)
 {
+    if (selectingText_) {
+        extendTextSelection(event->position());
+        return;
+    }
     if (tool_ == Tool::Eraser && event->buttons().testFlag(Qt::LeftButton)) {
         eraseAt(event->position());
         return;
@@ -158,6 +233,11 @@ void PageCanvas::mouseMoveEvent(QMouseEvent *event)
 
 void PageCanvas::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (selectingText_ && event->button() == Qt::LeftButton) {
+        extendTextSelection(event->position());
+        selectingText_ = false;
+        return;
+    }
     if (!drawing_ || event->button() != Qt::LeftButton) return;
     mouseMoveEvent(event);
     drawing_ = false;
