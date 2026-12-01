@@ -55,6 +55,7 @@ private:
     void eraseAnnotation(int index);
     void executeCommand();
     void completeCommand();
+    void completeOpenPath(const QString &text, qsizetype start);
     void showChapterList();
     bool moveChapter(bool forward);
     void commandError(const QString &message);

@@ -154,7 +154,11 @@ Page and chapter numbers start at 1.
 | `:c next`, `:chapter next` | Go to the next chapter |
 | `:c prev`, `:chapter prev` | Go to the previous chapter start |
 
-Paths containing spaces can be quoted: `:open "my documents/book.pdf"`.
+After `:o ` or `:open `, press Tab to complete a PDF or directory path. Tab
+cycles through matches. Press Enter on a directory to continue completing
+inside it, or Enter on a PDF to open it. Paths may be absolute, relative to
+the working directory, or start with `~/`. You can quote paths with spaces,
+for example `:open "my documents/book.pdf"`.
 
 In the chapter list, use the arrow keys to choose a chapter and Enter to open it.
 Esc closes the list.

@@ -44,6 +44,29 @@ constexpr auto RecentFilesKey = "recentFiles";
 constexpr int RecentFilesLimit = 15;
 const QStringList ReadingModes = {"light", "dark", "sepia", "burgundy"};
 
+QChar pathQuote(const QString &argument)
+{
+    if (argument.startsWith(QLatin1Char('"')) || argument.startsWith(QLatin1Char('\''))) return argument.front();
+    return {};
+}
+
+QString unquotedPath(QString argument)
+{
+    const auto quote = pathQuote(argument);
+    if (!quote.isNull()) {
+        argument.remove(0, 1);
+        if (argument.endsWith(quote)) argument.chop(1);
+    }
+    return argument;
+}
+
+QString expandHome(QString path)
+{
+    if (path == "~") return QDir::homePath();
+    if (path.startsWith("~/")) path.replace(0, 1, QDir::homePath());
+    return path;
+}
+
 QStringList recentFiles()
 {
     return QSettings().value(RecentFilesKey).toStringList();
@@ -193,7 +216,8 @@ void ReaderWindow::createActions()
 <h2>Open PDFs and run commands</h2>
 <ul>
 <li><b>Ctrl+O</b> or <code>:open</code> opens the file picker.
-Use <code>:open "file path.pdf"</code> to open by path. <code>:o</code> works too.</li>
+Use <code>:open "file path.pdf"</code> to open by path. <code>:o</code> works too.
+Press <b>Tab</b> after the command and a space to complete a file or folder.</li>
 <li><code>:recents</code> lists recent PDFs. Use <b>j</b> and <b>k</b> to move,
 <b>Enter</b> to open, <b>1–9</b> for direct access, or <code>:1</code> through <code>:15</code> followed by Enter.
 These shortcuts also work on the start screen.</li>
@@ -415,7 +439,7 @@ void ReaderWindow::populateRecentList(QListWidget *list, const QStringList &path
     list->setTextElideMode(Qt::ElideMiddle);
     for (const auto &path : paths.mid(0, RecentFilesLimit)) {
         const QFileInfo file(path);
-        auto *item = new QListWidgetItem(QStringLiteral("%1. %2\n%3")
+        auto *item = new QListWidgetItem(QStringLiteral("%1: %2\n%3")
             .arg(list->count() + 1).arg(file.fileName(), QDir::toNativeSeparators(file.absolutePath())), list);
         item->setData(Qt::UserRole, path);
         item->setToolTip(QDir::toNativeSeparators(path));
@@ -840,6 +864,12 @@ void ReaderWindow::completeCommand()
 {
     const QString text = command_->text();
     if (command_->cursorPosition() != text.size()) return;
+    static const QRegularExpression openInput(QStringLiteral(R"(^\s*:?\s*(?:open|o)\s+(.*)$)"));
+    const auto pathMatch = openInput.match(text);
+    if (pathMatch.hasMatch()) {
+        completeOpenPath(text, pathMatch.capturedStart(1));
+        return;
+    }
 
     static const QRegularExpression input(
         QStringLiteral(R"(^(\s*:?\s*)(\S*)(?:(\s+)(\S*))?$)"));
@@ -869,6 +899,42 @@ void ReaderWindow::completeCommand()
     const auto &completion = candidates[(current + 1) % candidates.size()];
     command_->setText(text.left(start) + completion);
     completionPrefixEnd_ = end;
+}
+
+void ReaderWindow::completeOpenPath(const QString &text, qsizetype start)
+{
+    const bool cycling = completionPrefixEnd_ >= start;
+    const auto end = cycling ? completionPrefixEnd_ : text.size();
+    const auto argument = text.mid(start, end - start);
+    const auto quote = pathQuote(argument);
+    const auto path = QDir::fromNativeSeparators(unquotedPath(argument));
+    const QString openingQuote = quote.isNull() ? QString{} : QString(quote);
+    if (path == "~") {
+        command_->setText(text.left(start) + openingQuote + "~/");
+        return;
+    }
+
+    const qsizetype filenameStart = path.lastIndexOf('/') + 1;
+    const auto directory = path.left(filenameStart);
+    const auto prefix = path.mid(filenameStart);
+    auto filters = QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot;
+    if (prefix.startsWith('.')) filters |= QDir::Hidden;
+    const QDir parent(directory.isEmpty() ? QDir::currentPath() : expandHome(directory));
+    QStringList candidates;
+    for (const auto &file : parent.entryInfoList(filters, QDir::DirsFirst | QDir::Name)) {
+        const auto name = file.fileName();
+        if (!name.startsWith(prefix) || (!file.isDir() && !name.endsWith(".pdf", Qt::CaseInsensitive))) continue;
+        QString candidate = openingQuote + directory + name;
+        if (file.isDir()) candidate += '/';
+        else if (!quote.isNull()) candidate += quote;
+        candidates.append(candidate);
+    }
+    if (candidates.isEmpty()) return;
+
+    const auto current = cycling ? candidates.indexOf(text.mid(start)) : -1;
+    const auto &completion = candidates[(current + 1) % candidates.size()];
+    command_->setText(text.left(start) + completion);
+    completionPrefixEnd_ = candidates.size() > 1 ? end : -1;
 }
 
 void ReaderWindow::executeCommand()
@@ -937,15 +1003,24 @@ void ReaderWindow::executeCommand()
         return;
     }
     if (name == "o" || name == "open") {
-        command_->hide();
-        if (argument.isEmpty()) openFilePicker();
-        else {
-            QString path = argument;
-            if (path.size() >= 2 && ((path.startsWith('"') && path.endsWith('"')) ||
-                    (path.startsWith('\'') && path.endsWith('\''))))
-                path = path.mid(1, path.size() - 2);
-            if (path.startsWith("~/")) path.replace(0, 1, QDir::homePath());
-            openDocument(path);
+        if (argument.isEmpty()) {
+            command_->hide();
+            openFilePicker();
+            return;
+        }
+        auto path = QDir::fromNativeSeparators(unquotedPath(argument));
+        const auto resolved = expandHome(path);
+        if (QFileInfo(resolved).isDir()) {
+            if (!path.endsWith('/')) path += '/';
+            const auto quote = pathQuote(argument);
+            const QString openingQuote = quote.isNull() ? QString{} : QString(quote);
+            command_->setText(QStringLiteral(":%1 %2%3").arg(name, openingQuote, path));
+            completionPrefixEnd_ = -1;
+            return;
+        }
+        if (openDocument(resolved)) {
+            command_->hide();
+            if (!tabs_ || tabs_->isCurrent(this)) focusReader();
         }
         return;
     }

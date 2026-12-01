@@ -873,6 +873,49 @@ private slots:
         QTest::keyClick(view, Qt::Key_Escape);
         QVERIFY(view->selectedText().isEmpty());
     }
+    void tabCompletesOpenPaths() {
+        QVERIFY(QDir(directory_.path()).mkdir("a folder"));
+        const auto folder = directory_.filePath("a folder");
+        const auto first = QDir(folder).filePath("report one.pdf");
+        const auto second = QDir(folder).filePath("report two.PDF");
+        QVERIFY(QFile::copy(pdf_, first));
+        QVERIFY(QFile::copy(pdf_, second));
+        QVERIFY(QFile::copy(pdf_, QDir(folder).filePath("report.txt")));
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        auto *view = window.findChild<DocumentView *>();
+        auto *input = window.findChild<QLineEdit *>("pageCommand");
+        QTest::keyClicks(view, ":");
+        input->setText(QStringLiteral(":o \"%1/a fo").arg(directory_.path()));
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QStringLiteral(":o \"%1/").arg(folder));
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QStringLiteral(":o \"%1\"").arg(first));
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QStringLiteral(":o \"%1\"").arg(second));
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QStringLiteral(":o \"%1\"").arg(first));
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(window.windowTitle().startsWith("report one.pdf"));
+
+        QTest::keyClicks(view, ":");
+        const auto relative = QDir::current().relativeFilePath(folder);
+        input->setText(QStringLiteral(":open %1").arg(relative));
+        QTest::keyClick(input, Qt::Key_Return);
+        QCOMPARE(input->text(), QStringLiteral(":open %1/").arg(relative));
+        QTest::keyClicks(input, "report t");
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QStringLiteral(":open %1/report two.PDF").arg(relative));
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(window.windowTitle().startsWith("report two.PDF"));
+
+        QTest::keyClicks(view, ":");
+        input->setText(":open ~");
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QString(":open ~/"));
+        QTest::keyClick(input, Qt::Key_Escape);
+    }
     void tabCompletesCommandsAndArguments() {
         ReaderWindow window;
         activate(window);
@@ -1012,7 +1055,7 @@ private slots:
         activate(window);
         auto *welcome = window.findChild<QListWidget *>("welcomeRecentList");
         QVERIFY(welcome->hasFocus());
-        QVERIFY(welcome->item(14)->text().startsWith("15. recent-15.pdf"));
+        QVERIFY(welcome->item(14)->text().startsWith("15: recent-15.pdf"));
         welcome->clearFocus();
         QTest::keyClicks(&window, "jjk");
         QCOMPARE(welcome->currentRow(), 1);
