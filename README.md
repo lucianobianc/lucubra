@@ -1,4 +1,4 @@
-# Nightreader
+# Lucubra
 
 A desktop PDF reader with Vim-style controls, tabs, text search and selection,
 reading themes, and annotations.
@@ -8,15 +8,16 @@ reading themes, and annotations.
 Get the Windows x64 ZIP, Debian 13 amd64 package, Linux x86_64 AppImage, or
 source archive from [GitHub Releases](https://github.com/lucianobianc/pdf_reader/releases).
 
-On Windows, extract the ZIP and run `nightreader.exe`. On Debian, install the
-`.deb` with `sudo apt install ./nightreader_0.1.0_amd64.deb`. On Linux, make the
+On Windows, extract the ZIP and run `lucubra.exe`. On Debian, install the
+`.deb` with `sudo apt install ./lucubra_0.1.0_amd64.deb`. On Linux, make the
 AppImage executable and run it.
 
 ## Use
 
 Open a PDF with Ctrl+O or `:open`. Press `?` for the full shortcut guide, or
 right-click a page for the toolbox. Annotations are saved alongside the PDF
-in a `.nightreader.json` file.
+in a `.lucubra.json` file.
+Existing Nightreader annotations and recent files are carried over.
 
 ## Build
 

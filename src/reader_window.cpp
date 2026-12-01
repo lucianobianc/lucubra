@@ -69,7 +69,15 @@ QString expandHome(QString path)
 
 QStringList recentFiles()
 {
-    return QSettings().value(RecentFilesKey).toStringList();
+    QSettings settings;
+    if (settings.contains(RecentFilesKey))
+        return settings.value(RecentFilesKey).toStringList();
+
+    const QSettings legacy(QSettings::defaultFormat(), QSettings::UserScope,
+        QStringLiteral("Nightreader"), QStringLiteral("Nightreader"));
+    const auto paths = legacy.value(RecentFilesKey).toStringList().mid(0, RecentFilesLimit);
+    if (!paths.isEmpty()) settings.setValue(RecentFilesKey, paths);
+    return paths;
 }
 
 void openRecentNumber(QListWidget *list, int number)
@@ -104,7 +112,7 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
     : QMainWindow(parent), tabs_(tabs)
 {
     if (tabs_) setWindowFlags(Qt::Widget);
-    setWindowTitle(QStringLiteral("Nightreader — PDF reader"));
+    setWindowTitle(QStringLiteral("Lucubra — PDF reader"));
     resize(1100, 800);
     view_ = new DocumentView(this);
     scroll_ = view_;
@@ -208,7 +216,7 @@ void ReaderWindow::createActions()
     connect(helpAction_, &QAction::triggered, this, [this] {
         annotationMenu_->hide();
         QDialog dialog(this);
-        dialog.setWindowTitle(QStringLiteral("Using Nightreader"));
+        dialog.setWindowTitle(QStringLiteral("Using Lucubra"));
         dialog.resize(680, 600);
         auto *layout = new QVBoxLayout(&dialog);
         auto *guide = new QTextBrowser(&dialog);
@@ -254,7 +262,7 @@ In find mode, <b>n / p</b> move to the next or previous match and <b>Esc</b> exi
 <b>Esc</b> returns to navigation.</li>
 <li>Drag for a highlight, freehand stroke, or text box. Click or drag with the eraser.
 <b>Ctrl+Z</b> undoes the last annotation change.</li>
-<li>Annotations are stored alongside the PDF in <code>&lt;PDF&gt;.nightreader.json</code>.
+<li>Annotations are stored alongside the PDF in <code>&lt;PDF&gt;.lucubra.json</code>.
 Use <b>Ctrl+S</b>, <code>:save</code>, or <code>:write</code> to save and <code>:wq</code> to save and quit.
 <code>:s</code> and <code>:w</code> also save.</li>
 </ul>)"));
@@ -583,7 +591,7 @@ bool ReaderWindow::loadDocument(const QString &path)
     if (!annotationsWritable_) QMessageBox::warning(this, QStringLiteral("Protected annotations"), error);
     chapters_ = document_.chapters();
     populateOutline();
-    setWindowTitle(QFileInfo(path).fileName() + " — Nightreader");
+    setWindowTitle(QFileInfo(path).fileName() + " — Lucubra");
     centralPages_->setCurrentWidget(view_);
     view_->setAnnotations(annotations_.items);
     view_->setDocument(&document_);

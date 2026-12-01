@@ -8,7 +8,7 @@ on:
       - '.github/workflows/release.yml'
       - 'CMakeLists.txt'
       - 'cmake/**'
-      - 'resources/nightreader.desktop.in'
+      - 'resources/lucubra.desktop.in'
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
       - name: Check version
         id: version
         run: |
-          version=$(sed -nE 's/^project\(nightreader VERSION ([0-9]+\.[0-9]+\.[0-9]+) .*/\1/p' CMakeLists.txt)
+          version=$(sed -nE 's/^project\(lucubra VERSION ([0-9]+\.[0-9]+\.[0-9]+) .*/\1/p' CMakeLists.txt)
           test -n "$version"
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
             echo "Tag $GITHUB_REF_NAME must match CMake version v$version." >&2
@@ -44,9 +44,9 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist
-          archive="dist/nightreader-$VERSION-source.tar.gz"
-          git archive --format=tar.gz --prefix="nightreader-$VERSION/" -o "$archive" HEAD
-          tar -xOzf "$archive" "nightreader-$VERSION/CMakeLists.txt" | cmp CMakeLists.txt -
+          archive="dist/lucubra-$VERSION-source.tar.gz"
+          git archive --format=tar.gz --prefix="lucubra-$VERSION/" -o "$archive" HEAD
+          tar -xOzf "$archive" "lucubra-$VERSION/CMakeLists.txt" | cmp CMakeLists.txt -
       - uses: actions/upload-artifact@v4
         with:
           name: release-source
@@ -75,11 +75,11 @@ jobs:
         run: cpack --config build/CPackConfig.cmake -G DEB -B dist
       - name: Check installed package
         run: |
-          package="./dist/nightreader_${VERSION}_amd64.deb"
+          package="./dist/lucubra_${VERSION}_amd64.deb"
           dpkg-deb --info "$package"
           apt-get install -y "$package"
-          desktop-file-validate /usr/share/applications/nightreader.desktop
-          test "$(QT_QPA_PLATFORM=offscreen /usr/bin/nightreader --version)" = "Nightreader $VERSION"
+          desktop-file-validate /usr/share/applications/lucubra.desktop
+          test "$(QT_QPA_PLATFORM=offscreen /usr/bin/lucubra --version)" = "Lucubra $VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: release-deb
@@ -103,14 +103,14 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
           cmake --build build --parallel 2
           mkdir -p dist
-          bash cmake/PackageAppImage.sh build "$PWD/dist/nightreader-$VERSION-x86_64.AppImage"
+          bash cmake/PackageAppImage.sh build "$PWD/dist/lucubra-$VERSION-x86_64.AppImage"
       - name: Check AppImage startup
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
-          image="./dist/nightreader-$VERSION-x86_64.AppImage"
-          test "$(QT_QPA_PLATFORM=offscreen "$image" --version)" = "Nightreader $VERSION"
-          test "$(QT_QPA_PLATFORM=xcb xvfb-run -a "$image" --version)" = "Nightreader $VERSION"
+          image="./dist/lucubra-$VERSION-x86_64.AppImage"
+          test "$(QT_QPA_PLATFORM=offscreen "$image" --version)" = "Lucubra $VERSION"
+          test "$(QT_QPA_PLATFORM=xcb xvfb-run -a "$image" --version)" = "Lucubra $VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: release-appimage
@@ -141,21 +141,21 @@ jobs:
           set -euo pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
           cmake --build build --parallel 2
-          bash cmake/PackageWindows.sh build/nightreader.exe dist/windows/Nightreader
+          bash cmake/PackageWindows.sh build/lucubra.exe dist/windows/Lucubra
           cd dist/windows
-          cmake -E tar cf "../nightreader-$VERSION-windows-x64.zip" --format=zip Nightreader
+          cmake -E tar cf "../lucubra-$VERSION-windows-x64.zip" --format=zip Lucubra
       - name: Check ZIP startup without MSYS2 on PATH
         shell: pwsh
         run: |
-          $archive = "dist/nightreader-$env:VERSION-windows-x64.zip"
-          $extracted = Join-Path $env:RUNNER_TEMP "nightreader-smoke"
+          $archive = "dist/lucubra-$env:VERSION-windows-x64.zip"
+          $extracted = Join-Path $env:RUNNER_TEMP "lucubra-smoke"
           Expand-Archive -Path $archive -DestinationPath $extracted
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
           $env:QT_QPA_PLATFORM = "offscreen"
-          $version = & (Join-Path $extracted "Nightreader/nightreader.exe") --version
-          if ($LASTEXITCODE -ne 0 -or $version -cne "Nightreader $env:VERSION") {
-            throw "The packaged Nightreader did not start or reported the wrong version."
+          $version = & (Join-Path $extracted "Lucubra/lucubra.exe") --version
+          if ($LASTEXITCODE -ne 0 -or $version -cne "Lucubra $env:VERSION") {
+            throw "The packaged Lucubra did not start or reported the wrong version."
           }
       - uses: actions/upload-artifact@v4
         with:
@@ -182,10 +182,10 @@ jobs:
       - name: Attach packages to draft release
         run: |
           assets=(
-            "dist/nightreader-$VERSION-source.tar.gz"
-            "dist/nightreader-$VERSION-windows-x64.zip"
-            "dist/nightreader_${VERSION}_amd64.deb"
-            "dist/nightreader-$VERSION-x86_64.AppImage"
+            "dist/lucubra-$VERSION-source.tar.gz"
+            "dist/lucubra-$VERSION-windows-x64.zip"
+            "dist/lucubra_${VERSION}_amd64.deb"
+            "dist/lucubra-$VERSION-x86_64.AppImage"
           )
           for asset in "${assets[@]}"; do test -s "$asset"; done
           if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
@@ -196,5 +196,5 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
           else
             gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag --draft \
-              --title "Nightreader $VERSION" --generate-notes
+              --title "Lucubra $VERSION" --generate-notes
           fi

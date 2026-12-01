@@ -1,18 +1,18 @@
 # Resolve the executable at install time so --prefix and DESTDIR work correctly.
 # Desktop Exec values are parsed twice: by the desktop file reader, then argv.
-set(NIGHTREADER_DESKTOP_EXEC "${CMAKE_INSTALL_PREFIX}/bin/nightreader")
-string(REPLACE "\\" "\\\\\\\\" NIGHTREADER_DESKTOP_EXEC "${NIGHTREADER_DESKTOP_EXEC}")
-string(REPLACE "\"" "\\\\\"" NIGHTREADER_DESKTOP_EXEC "${NIGHTREADER_DESKTOP_EXEC}")
-string(REPLACE "`" "\\\\`" NIGHTREADER_DESKTOP_EXEC "${NIGHTREADER_DESKTOP_EXEC}")
-string(REPLACE "$" "\\\\$" NIGHTREADER_DESKTOP_EXEC "${NIGHTREADER_DESKTOP_EXEC}")
+set(LUCUBRA_DESKTOP_EXEC "${CMAKE_INSTALL_PREFIX}/bin/lucubra")
+string(REPLACE "\\" "\\\\\\\\" LUCUBRA_DESKTOP_EXEC "${LUCUBRA_DESKTOP_EXEC}")
+string(REPLACE "\"" "\\\\\"" LUCUBRA_DESKTOP_EXEC "${LUCUBRA_DESKTOP_EXEC}")
+string(REPLACE "`" "\\\\`" LUCUBRA_DESKTOP_EXEC "${LUCUBRA_DESKTOP_EXEC}")
+string(REPLACE "$" "\\\\$" LUCUBRA_DESKTOP_EXEC "${LUCUBRA_DESKTOP_EXEC}")
 # A literal percent must not be mistaken for a desktop field code such as %f.
-string(REPLACE "%" "%%" NIGHTREADER_DESKTOP_EXEC "${NIGHTREADER_DESKTOP_EXEC}")
+string(REPLACE "%" "%%" LUCUBRA_DESKTOP_EXEC "${LUCUBRA_DESKTOP_EXEC}")
 set(desktop_directory "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/share/applications")
 file(MAKE_DIRECTORY "${desktop_directory}")
-configure_file("${CMAKE_CURRENT_LIST_DIR}/../resources/nightreader.desktop.in"
-    "${desktop_directory}/nightreader.desktop" @ONLY)
+configure_file("${CMAKE_CURRENT_LIST_DIR}/../resources/lucubra.desktop.in"
+    "${desktop_directory}/lucubra.desktop" @ONLY)
 # configure_file is used for prefix substitution; include its output in the manifest.
-list(APPEND CMAKE_INSTALL_MANIFEST_FILES "${CMAKE_INSTALL_PREFIX}/share/applications/nightreader.desktop")
+list(APPEND CMAKE_INSTALL_MANIFEST_FILES "${CMAKE_INSTALL_PREFIX}/share/applications/lucubra.desktop")
 
 # Refresh the user's desktop caches when the tools are available. Package builds
 # leave cache updates to the package manager's install hooks.

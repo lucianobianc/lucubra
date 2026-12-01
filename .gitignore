@@ -1,3 +1,4 @@
 /build*/
 *.vireo.json
 *.nightreader.json
+*.lucubra.json

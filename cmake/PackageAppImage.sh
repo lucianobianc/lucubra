@@ -8,8 +8,8 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 export LDAI_OUTPUT="$output"
 
 DESTDIR="$appdir" cmake --install "$build" --prefix /usr
-desktop="$appdir/usr/share/applications/nightreader.desktop"
-sed -i 's|^Exec=.*|Exec=nightreader %F|' "$desktop"
+desktop="$appdir/usr/share/applications/lucubra.desktop"
+sed -i 's|^Exec=.*|Exec=lucubra %F|' "$desktop"
 desktop-file-validate "$desktop"
 
 qt_plugins="$(pkg-config --variable=libdir Qt6Core)/qt6/plugins/platforms"
@@ -27,6 +27,6 @@ printf 'c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d  %s\n' 
 printf '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  %s\n' "$LDAI_RUNTIME_FILE" | sha256sum -c
 chmod +x "$linuxdeploy"
 "$linuxdeploy" --appdir "$appdir" --desktop-file "$desktop" \
-    --icon-file "$appdir/usr/share/icons/hicolor/128x128/apps/nightreader.png" \
-    --deploy-deps-only "$appdir/usr/bin/nightreader" \
+    --icon-file "$appdir/usr/share/icons/hicolor/128x128/apps/lucubra.png" \
+    --deploy-deps-only "$appdir/usr/bin/lucubra" \
     --deploy-deps-only "$appdir/usr/plugins/platforms" --output appimage

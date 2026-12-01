@@ -95,7 +95,7 @@ private:
 private slots:
     void initTestCase() {
         QVERIFY(directory_.isValid());
-        QCoreApplication::setOrganizationName("NightreaderTests");
+        QCoreApplication::setOrganizationName("LucubraTests");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory_.filePath("settings"));
         pdf_ = directory_.filePath("sample.pdf");
@@ -132,7 +132,7 @@ private slots:
         };
         QString error;
         QVERIFY2(original.save(path, "fingerprint", error), qPrintable(error));
-        const QByteArray before = contents(path + ".nightreader.json");
+        const QByteArray before = contents(path + ".lucubra.json");
         AnnotationStore loaded;
         QVERIFY(loaded.load(path, "fingerprint", 3, error));
         QCOMPARE(loaded.items.size(), 3);
@@ -141,7 +141,7 @@ private slots:
         QCOMPARE(loaded.items[0].color, original.items[0].color);
         QVERIFY(!loaded.load(path, "different-document", 3, error));
         QVERIFY(loaded.items.isEmpty());
-        QCOMPARE(contents(path + ".nightreader.json"), before);
+        QCOMPARE(contents(path + ".lucubra.json"), before);
         QVERIFY(!loaded.load(path, "fingerprint", 1, error));
         QVERIFY(!original.save(directory_.filePath("missing/marks.pdf"), "fingerprint", error));
     }
@@ -152,18 +152,25 @@ private slots:
             {{.1, .1}, {.5, .4}}, "Existing note"}};
         QString error;
         QVERIFY(original.save(path, "fingerprint", error));
-        QVERIFY(QFile::rename(path + ".nightreader.json", path + ".vireo.json"));
+        QVERIFY(QFile::rename(path + ".lucubra.json", path + ".vireo.json"));
         const auto legacyContents = contents(path + ".vireo.json");
         AnnotationStore loaded;
         QVERIFY(loaded.load(path, "fingerprint", 1, error));
         QCOMPARE(loaded.items.size(), 1);
         QCOMPARE(loaded.items[0].text, QString("Existing note"));
+        original.items[0].text = "Later note";
+        QVERIFY(original.save(path, "fingerprint", error));
+        QVERIFY(QFile::rename(path + ".lucubra.json", path + ".nightreader.json"));
+        const auto nightreaderContents = contents(path + ".nightreader.json");
+        QVERIFY(loaded.load(path, "fingerprint", 1, error));
+        QCOMPARE(loaded.items[0].text, QString("Later note"));
         loaded.items[0].text = "Updated note";
         QVERIFY(loaded.save(path, "fingerprint", error));
         QCOMPARE(contents(path + ".vireo.json"), legacyContents);
+        QCOMPARE(contents(path + ".nightreader.json"), nightreaderContents);
         QVERIFY(loaded.load(path, "fingerprint", 1, error));
         QCOMPARE(loaded.items[0].text, QString("Updated note"));
-        QFile corrupted(path + ".nightreader.json");
+        QFile corrupted(path + ".lucubra.json");
         QVERIFY(corrupted.open(QIODevice::WriteOnly | QIODevice::Truncate));
         corrupted.write("invalid json");
         corrupted.close();
@@ -557,7 +564,7 @@ private slots:
             {qRound(.12 * second->width()), qRound(.08 * second->height())});
         QCOMPARE(erased.count(), 1);
         action(window, "Undo")->trigger();
-        const auto screenshots = qEnvironmentVariable("NIGHTREADER_TEST_SCREENSHOT_DIR");
+        const auto screenshots = qEnvironmentVariable("LUCUBRA_TEST_SCREENSHOT_DIR");
         if (!screenshots.isEmpty()) {
             view->verticalScrollBar()->setValue(first->y() + first->height() - view->viewport()->height() / 2);
             QApplication::processEvents();
@@ -640,7 +647,7 @@ private slots:
             if (button->defaultAction()->text() == "Highlight") highlight = button;
         }
         QVERIFY(highlight);
-        const auto screenshots = qEnvironmentVariable("NIGHTREADER_TEST_SCREENSHOT_DIR");
+        const auto screenshots = qEnvironmentVariable("LUCUBRA_TEST_SCREENSHOT_DIR");
         if (!screenshots.isEmpty()) QVERIFY(menu->grab().save(screenshots + "/tools.png"));
         QTest::mouseClick(highlight, Qt::LeftButton);
         QVERIFY(!menu->isVisible());
@@ -758,7 +765,7 @@ private slots:
         QTest::keyClick(&window, Qt::Key_1, Qt::AltModifier);
         QCOMPARE(bar->currentIndex(), 0);
         auto *first = qobject_cast<ReaderWindow *>(stack->currentWidget());
-        QVERIFY(QDir().mkdir(firstPath + ".nightreader.json"));
+        QVERIFY(QDir().mkdir(firstPath + ".lucubra.json"));
         action(*first, "Highlight")->trigger();
         drag(*first->findChild<DocumentView *>()->pageCanvas(0), {50, 70}, {150, 140});
 
@@ -1043,6 +1050,19 @@ private slots:
         QCOMPARE(left->y(), right->y());
         QCOMPARE(window.currentPage(), 1);
     }
+    void legacyRecentFilesAreImported() {
+        QSettings settings;
+        settings.remove("recentFiles");
+        QSettings legacy(QSettings::defaultFormat(), QSettings::UserScope, "Nightreader", "Nightreader");
+        legacy.setValue("recentFiles", QStringList{pdf_});
+        ReaderWindow window;
+        auto *list = window.findChild<QListWidget *>("welcomeRecentList");
+        QVERIFY(list);
+        QCOMPARE(list->item(0)->data(Qt::UserRole).toString(), pdf_);
+        QCOMPARE(settings.value("recentFiles").toStringList(), QStringList{pdf_});
+        legacy.remove("recentFiles");
+        settings.remove("recentFiles");
+    }
     void recentFilesKeyboardNavigation() {
         QStringList paths;
         for (int i = 1; i <= 15; ++i) {
@@ -1227,7 +1247,7 @@ private slots:
         activate(window);
         QVERIFY(window.openDocument(path));
         // Block sidecar creation without relying on platform-specific permissions.
-        QVERIFY(QDir().mkdir(path + ".nightreader.json"));
+        QVERIFY(QDir().mkdir(path + ".lucubra.json"));
         action(window, "Highlight")->trigger();
         drag(*window.findChild<DocumentView *>()->pageCanvas(0), {50, 70}, {200, 140});
         bool askedToDiscard = false;
@@ -1253,14 +1273,14 @@ private slots:
         ReaderWindow window;
         activate(window);
         QVERIFY(window.openDocument(path));
-        QVERIFY(QDir().mkdir(path + ".nightreader.json"));
+        QVERIFY(QDir().mkdir(path + ".lucubra.json"));
         action(window, "Highlight")->trigger();
         drag(*window.findChild<DocumentView *>()->pageCanvas(0), {50, 70}, {200, 140});
         command(window, "wq");
         QVERIFY(window.isVisible());
         QVERIFY(window.findChild<QLineEdit *>("pageCommand")->isVisible());
         QVERIFY(window.statusBar()->currentMessage().contains("Could not save"));
-        QVERIFY(QDir().rmdir(path + ".nightreader.json"));
+        QVERIFY(QDir().rmdir(path + ".lucubra.json"));
         Document document;
         QString error;
         QVERIFY(document.open(path, error));
@@ -1272,11 +1292,11 @@ private slots:
             QCOMPARE(saved.items[0].kind, Annotation::Kind::Highlight);
             QVERIFY(window.isVisible());
             QVERIFY(!window.findChild<QLineEdit *>("pageCommand")->isVisible());
-            QVERIFY(QFile::remove(path + ".nightreader.json"));
+            QVERIFY(QFile::remove(path + ".lucubra.json"));
         }
         // Explicit save writes even when autosave has already cleared the dirty flag.
         command(window, "write");
-        QVERIFY(QFile::exists(path + ".nightreader.json"));
+        QVERIFY(QFile::exists(path + ".lucubra.json"));
         command(window, "w " + path);
         QVERIFY(window.findChild<QLineEdit *>("pageCommand")->isVisible());
         QCOMPARE(contents(path), original);

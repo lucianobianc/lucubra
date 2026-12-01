@@ -6,11 +6,11 @@
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
-    QApplication::setApplicationName("Nightreader");
-    QApplication::setApplicationVersion(QStringLiteral(NIGHTREADER_VERSION));
-    QApplication::setOrganizationName("Nightreader");
-    QApplication::setDesktopFileName("nightreader");
-    QApplication::setWindowIcon(QIcon::fromTheme("nightreader", QIcon(":/icons/nightreader.png")));
+    QApplication::setApplicationName("Lucubra");
+    QApplication::setApplicationVersion(QStringLiteral(LUCUBRA_VERSION));
+    QApplication::setOrganizationName("Lucubra");
+    QApplication::setDesktopFileName("lucubra");
+    QApplication::setWindowIcon(QIcon::fromTheme("lucubra", QIcon(":/icons/lucubra.png")));
     QCommandLineParser parser;
     parser.setApplicationDescription("A PDF reader with vi navigation and separate annotations.");
     parser.addHelpOption();

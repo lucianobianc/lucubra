@@ -11,5 +11,5 @@ jobs:
         run: make test BUILD_TYPE=Debug
       - name: Install, validate desktop entry and clean
         run: |
-          make install clean BUILD_TYPE=Debug PREFIX="$RUNNER_TEMP/nightreader"
-          desktop-file-validate "$RUNNER_TEMP/nightreader/share/applications/nightreader.desktop"
+          make install clean BUILD_TYPE=Debug PREFIX="$RUNNER_TEMP/lucubra"
+          desktop-file-validate "$RUNNER_TEMP/lucubra/share/applications/lucubra.desktop"
