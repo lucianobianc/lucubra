@@ -27,6 +27,7 @@
 #include <QPdfWriter>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QScopeGuard>
 #include <QStatusBar>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -683,6 +684,48 @@ private slots:
         QVERIFY(menu->isVisible());
         QTest::keyClick(menu, Qt::Key_Escape);
         QVERIFY(!menu->isVisible());
+    }
+    void tabBarTracksReadingThemeAndRestoresSystemColors() {
+        const auto originalPalette = QApplication::palette();
+        const auto restore = qScopeGuard([&] { QApplication::setPalette(originalPalette); });
+        auto systemPalette = originalPalette;
+        const QColor systemBackground("#30343b");
+        const QColor systemButton("#3a3e45");
+        systemPalette.setColor(QPalette::Window, systemBackground);
+        systemPalette.setColor(QPalette::Button, systemButton);
+        systemPalette.setColor(QPalette::WindowText, Qt::white);
+        QApplication::setPalette(systemPalette);
+
+        const auto second = directory_.filePath("themed-tab.pdf");
+        QVERIFY(QFile::copy(pdf_, second));
+        TabbedReaderWindow window;
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+        auto *bar = window.findChild<QTabBar *>("documentTabs");
+        auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+        const auto active = [stack] { return qobject_cast<ReaderWindow *>(stack->currentWidget()); };
+        QCOMPARE(window.palette().color(QPalette::Window), systemBackground);
+        QVERIFY(window.openDocument(pdf_));
+        auto *first = active();
+        command(*first, "theme dark");
+        QCOMPARE(window.palette().color(QPalette::Window), QColor("#17191e"));
+        QVERIFY(window.openDocument(second));
+        auto *other = active();
+        QVERIFY(bar->isVisible());
+        QCOMPARE(bar->palette().color(QPalette::Button), systemButton);
+        command(*other, "theme burgundy");
+        QCOMPARE(bar->palette().color(QPalette::Button), QColor("#21141d"));
+        command(*other, "tab 1");
+        QCOMPARE(bar->palette().color(QPalette::Button), QColor("#17191e"));
+        command(*first, "theme light");
+        QCOMPARE(window.palette().color(QPalette::Window), systemBackground);
+        QCOMPARE(bar->palette().color(QPalette::Button), systemButton);
+        command(*first, "tab 2");
+        QCOMPARE(bar->palette().color(QPalette::Button), QColor("#21141d"));
+        command(*other, "tabclose 1");
+        command(*other, "tabclose");
+        QCOMPARE(window.palette().color(QPalette::Window), systemBackground);
     }
     void multiplePdfTabsKeepTheirState() {
         const auto second = directory_.filePath("The second PDF has a deliberately long title.pdf");

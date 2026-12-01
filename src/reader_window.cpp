@@ -394,32 +394,44 @@ void ReaderWindow::applyTheme(int index)
     const auto modeName = themeSelector_->itemData(index, Qt::AccessibleTextRole).toString();
     themeSelector_->setToolTip(modeName);
     themeSelector_->setAccessibleDescription(modeName);
-    if (index == 0) {
-        setPalette(QPalette{});
-        annotationMenu_->setPalette(QPalette{});
-        scroll_->viewport()->setPalette(QPalette{});
-        updateToolIcons(palette().color(QPalette::WindowText));
-        return;
-    }
-
-    const QColor backgrounds[] = {QColor("#17191e"), QColor("#d4c3a3"), QColor("#21141d")};
-    const QColor foregrounds[] = {QColor("#dadde3"), QColor("#463627"), QColor("#e4bcc5")};
-    const QColor background = backgrounds[index - 1];
-    const QColor foreground = foregrounds[index - 1];
-    QPalette colors = qApp->palette();
-    for (auto role : {QPalette::Window, QPalette::Base, QPalette::Button})
-        colors.setColor(role, background);
-    colors.setColor(QPalette::AlternateBase, background.lighter(110));
-    for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
-        colors.setColor(role, foreground);
+    const auto colors = themePalette();
+    if (tabs_) tabs_->updateTheme(*this);
     setPalette(colors);
     annotationMenu_->setPalette(colors);
     scroll_->viewport()->setPalette(colors);
-    updateToolIcons(foreground);
+    updateToolIcons(palette().color(QPalette::WindowText));
+}
+
+QPalette ReaderWindow::themePalette() const
+{
+    if (readingTheme_ == 0) return {};
+    const QColor backgrounds[] = {QColor("#17191e"), QColor("#d4c3a3"), QColor("#21141d")};
+    const QColor foregrounds[] = {QColor("#dadde3"), QColor("#463627"), QColor("#e4bcc5")};
+    const QColor background = backgrounds[readingTheme_ - 1];
+    const QColor foreground = foregrounds[readingTheme_ - 1];
+    QPalette colors;
+    for (auto role : {QPalette::Window, QPalette::Base, QPalette::Button, QPalette::ToolTipBase})
+        colors.setColor(role, background);
+    colors.setColor(QPalette::AlternateBase, background.lighter(110));
+    for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::ToolTipText})
+        colors.setColor(role, foreground);
+    colors.setColor(QPalette::Light, background.lighter(130));
+    colors.setColor(QPalette::Midlight, background.lighter(115));
+    colors.setColor(QPalette::Mid, background.darker(115));
+    colors.setColor(QPalette::Dark, background.darker(145));
+    colors.setColor(QPalette::Shadow, background.darker(180));
+    colors.setColor(QPalette::Highlight, QColor("#335f92"));
+    colors.setColor(QPalette::HighlightedText, Qt::white);
+    auto placeholder = foreground;
+    placeholder.setAlpha(170);
+    colors.setColor(QPalette::PlaceholderText, placeholder);
+    return colors;
 }
 
 void ReaderWindow::updateToolIcons(QColor foreground)
 {
+    if (toolIconForeground_ == foreground) return;
+    toolIconForeground_ = foreground;
     for (const auto &entry : iconActions_) entry.first->setIcon(readerIcon(entry.second, foreground));
     const ReaderIcon modes[] = {ReaderIcon::Light, ReaderIcon::Dark, ReaderIcon::Sepia, ReaderIcon::Burgundy};
     for (int i = 0; i < 4; ++i) themeSelector_->setItemIcon(i, readerIcon(modes[i], foreground));

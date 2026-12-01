@@ -34,6 +34,9 @@ AppImage executable and run it.
 Annotations are saved alongside the PDF in a `.lucubra.json` file. Existing
 Nightreader annotations and recent files are carried over.
 
+Light keeps the PDF in its original colors and follows the system theme for the
+interface. Dark, Sepia, and Burgundy also theme the interface and tab bar.
+
 ## Build
 
 Install a C++17 compiler, CMake, Ninja, pkg-config, Qt 6, and Poppler's Qt 6

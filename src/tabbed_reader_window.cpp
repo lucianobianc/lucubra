@@ -94,6 +94,8 @@ void TabbedReaderWindow::selectTab(int index)
     bar_->setCurrentIndex(index);
     auto *reader = readerAt(index);
     readers_->setCurrentWidget(reader);
+    updateTheme(*reader);
+    reader->updateToolIcons(reader->palette().color(QPalette::WindowText));
     setWindowTitle(reader->windowTitle());
     reader->focusReader();
 }
@@ -128,8 +130,15 @@ void TabbedReaderWindow::showWelcome()
     auto *welcome = new ReaderWindow(readers_, this, true);
     readers_->insertWidget(0, welcome);
     readers_->setCurrentWidget(welcome);
+    setPalette(QPalette{});
+    welcome->updateToolIcons(welcome->palette().color(QPalette::WindowText));
     setWindowTitle(welcome->windowTitle());
     welcome->focusReader();
+}
+
+void TabbedReaderWindow::updateTheme(const ReaderWindow &reader)
+{
+    if (isCurrent(&reader)) setPalette(reader.themePalette());
 }
 
 void TabbedReaderWindow::toggleTabBar()

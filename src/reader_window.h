@@ -38,6 +38,7 @@ private:
     void createWelcomePage();
     void showAnnotationTools(QPoint globalPosition);
     void applyTheme(int index);
+    QPalette themePalette() const;
     void updateToolIcons(QColor foreground);
     void openFilePicker();
     void showRecentFiles();
@@ -80,6 +81,7 @@ private:
     QComboBox *strokeSelector_;
     QVector<QAction *> annotationActions_;
     QVector<QPair<QAction *, ReaderIcon>> iconActions_;
+    QColor toolIconForeground_;
     QColor annotationColor_ = QColor("#e5b93f");
     int readingTheme_ = 0;
     QLineEdit *command_;

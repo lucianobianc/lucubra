@@ -22,6 +22,7 @@ private:
     void closeTab(int index);
     void toggleTabBar();
     void updateTabBar();
+    void updateTheme(const ReaderWindow &reader);
     void showWelcome();
 
     QTabBar *bar_;
