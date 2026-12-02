@@ -38,6 +38,7 @@
 #include <QTextBrowser>
 #include <algorithm>
 #include <functional>
+#include <iterator>
 
 namespace {
 constexpr auto RecentFilesKey = "recentFiles";
@@ -182,6 +183,7 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
     });
     connect(view_, &DocumentView::currentPageChanged, this, [this](int page) {
         page_ = page;
+        highlightOutlinePage(page);
         updateStatus();
     });
     connect(view_, &DocumentView::renderFailed, this, [this] {
@@ -623,22 +625,46 @@ void ReaderWindow::focusReader()
 
 void ReaderWindow::populateOutline()
 {
+    outlineByPage_.clear();
     outlineTree_->clear();
-    std::function<void(const QVector<Poppler::OutlineItem> &, QTreeWidgetItem *)> append;
-    append = [&](const auto &items, QTreeWidgetItem *parent) {
+    std::function<void(const QVector<Poppler::OutlineItem> &, QTreeWidgetItem *, int)> append;
+    append = [&](const auto &items, QTreeWidgetItem *parent, int depth) {
         for (const auto &entry : items) {
             auto *item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(outlineTree_);
             item->setText(0, entry.name());
             const auto destination = entry.destination();
-            item->setData(0, Qt::UserRole, destination ? destination->pageNumber() - 1 : -1);
-            if (entry.hasChildren()) append(entry.children(), item);
+            const int page = destination && entry.externalFileName().isEmpty() && entry.uri().isEmpty()
+                ? destination->pageNumber() - 1 : -1;
+            if (page >= 0 && page < document_.pageCount()) {
+                item->setData(0, Qt::UserRole, page);
+                const auto previous = outlineByPage_.constFind(page);
+                // A subsection is more specific when it starts on the same page as its chapter.
+                if (previous == outlineByPage_.cend() || previous.value().first < depth)
+                    outlineByPage_.insert(page, {depth, item});
+            } else {
+                item->setData(0, Qt::UserRole, -1);
+                item->setFlags(item->flags() & ~Qt::ItemIsSelectable);
+            }
+            if (entry.hasChildren()) append(entry.children(), item, depth + 1);
         }
     };
-    append(document_.outline(), nullptr);
+    append(document_.outline(), nullptr, 0);
     const bool hasOutline = outlineTree_->topLevelItemCount() > 0;
     outlineDock_->toggleViewAction()->setEnabled(hasOutline);
     outlineDock_->setVisible(hasOutline);
     if (hasOutline) outlineTree_->expandToDepth(0);
+}
+
+void ReaderWindow::highlightOutlinePage(int page)
+{
+    const auto &destinations = outlineByPage_;
+    const auto next = destinations.upperBound(page);
+    auto *item = next == destinations.cbegin() ? nullptr : std::prev(next).value().second;
+    if (outlineTree_->currentItem() == item) return;
+    outlineTree_->setCurrentItem(item);
+    if (!item) return;
+    for (auto *parent = item->parent(); parent; parent = parent->parent()) parent->setExpanded(true);
+    outlineTree_->scrollToItem(item);
 }
 
 void ReaderWindow::showPage(int page, bool bottom)

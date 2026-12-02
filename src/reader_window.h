@@ -5,6 +5,7 @@
 #include "icons.h"
 #include <QElapsedTimer>
 #include <QMainWindow>
+#include <QMap>
 #include <QTimer>
 
 class QCloseEvent;
@@ -17,6 +18,7 @@ class QStackedWidget;
 class QMenu;
 class QComboBox;
 class QTreeWidget;
+class QTreeWidgetItem;
 class TabbedReaderWindow;
 
 class ReaderWindow : public QMainWindow {
@@ -48,6 +50,7 @@ private:
     void scrollVertical(int amount);
     void setZoom(double zoom);
     void populateOutline();
+    void highlightOutlinePage(int page);
     void updateStatus();
     bool saveAnnotations(bool force = false);
     bool confirmUnsavedChanges();
@@ -76,6 +79,7 @@ private:
     QListWidget *welcomeRecentList_ = nullptr;
     QDockWidget *outlineDock_;
     QTreeWidget *outlineTree_;
+    QMap<int, QPair<int, QTreeWidgetItem *>> outlineByPage_;
     QMenu *annotationMenu_;
     QComboBox *themeSelector_;
     QComboBox *strokeSelector_;

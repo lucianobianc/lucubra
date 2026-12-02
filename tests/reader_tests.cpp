@@ -316,12 +316,15 @@ private slots:
         const QString path = directory_.filePath("outline.pdf");
         const QList<QByteArray> objects = {
             "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 8 0 R 9 0 R] /Count 4 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>",
-            "<< /Type /Outlines /First 6 0 R /Last 6 0 R /Count 2 >>",
-            "<< /Title (Chapter) /Parent 5 0 R /Dest [3 0 R /Fit] /First 7 0 R /Last 7 0 R /Count 1 >>",
-            "<< /Title (Section) /Parent 6 0 R /Dest [4 0 R /Fit] >>"
+            "<< /Type /Outlines /First 6 0 R /Last 10 0 R /Count 3 >>",
+            "<< /Title (Chapter) /Parent 5 0 R /Dest [3 0 R /Fit] /First 7 0 R /Last 7 0 R /Count 1 /Next 10 0 R >>",
+            "<< /Title (Section) /Parent 6 0 R /Dest [4 0 R /Fit] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>",
+            "<< /Title (Next chapter) /Parent 5 0 R /Dest [9 0 R /Fit] /Prev 6 0 R >>"
         };
         QVERIFY(writePdf(path, objects));
         ReaderWindow window;
@@ -337,12 +340,23 @@ private slots:
         QTest::keyClick(scroll, Qt::Key_Tab);
         QVERIFY(dock->isVisible());
         auto *tree = window.findChild<QTreeWidget *>();
-        QCOMPARE(tree->topLevelItemCount(), 1);
+        QCOMPARE(tree->topLevelItemCount(), 2);
         auto *chapter = tree->topLevelItem(0);
         QCOMPARE(chapter->text(0), QString("Chapter"));
         QCOMPARE(chapter->childCount(), 1);
+        auto *section = chapter->child(0);
+        QCOMPARE(tree->currentItem(), chapter);
+        chapter->setExpanded(false);
+        QTest::keyClick(scroll, Qt::Key_J, Qt::ShiftModifier);
+        QCOMPARE(tree->currentItem(), section);
+        QVERIFY(chapter->isExpanded());
+        scroll->verticalScrollBar()->setValue(scroll->pageCanvas(2)->y());
+        QCOMPARE(window.currentPage(), 2);
+        QCOMPARE(tree->currentItem(), section);
+        command(window, "4");
+        QCOMPARE(tree->currentItem(), tree->topLevelItem(1));
         QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier,
-            tree->visualItemRect(chapter->child(0)).center());
+            tree->visualItemRect(section).center());
         QCOMPARE(window.currentPage(), 1);
         QVERIFY(window.openDocument(pdf_));
         QVERIFY(!dock->isVisible());
