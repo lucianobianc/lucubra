@@ -28,6 +28,7 @@ public:
     QString selectedText() const;
     void setSearchHighlight(QRectF bounds);
     QRectF mapPageRect(QRectF bounds) const;
+    QPointF normalized(const QPointF &point) const;
     static QImage applyTheme(const QImage &source, Theme theme);
 signals:
     void pageActivated(int page);
@@ -42,7 +43,6 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
 private:
     void eraseAt(QPointF point);
-    QPointF normalized(const QPointF &point) const;
     QTransform pageTransform() const;
     QRectF pagePixels(QRectF bounds) const;
     int nearestGlyph(QPointF point, double maximumDistance) const;

@@ -19,6 +19,8 @@ public:
     void rotatePages(int quarterTurns);
     int rotation() const { return quarterTurns_; }
     void restorePosition(int page, QPoint scrollPosition);
+    QPointF bookmarkPosition(int page) const;
+    void goToBookmark(int page, QPointF position);
     void setTheme(PageCanvas::Theme theme);
     void setTool(PageCanvas::Tool tool);
     void setColor(QColor color);

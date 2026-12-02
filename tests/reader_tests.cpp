@@ -746,6 +746,52 @@ private slots:
         command(*other, "tabclose");
         QCOMPARE(window.palette().color(QPalette::Window), systemBackground);
     }
+    void bookmarksKeepTheirNumbersAndPositions() {
+        const auto path = directory_.filePath("bookmarks.pdf");
+        QVERIFY(QFile::copy(pdf_, path));
+        int scroll = 0;
+        {
+            ReaderWindow window;
+            activate(window);
+            QVERIFY(window.openDocument(path));
+            auto *view = window.findChild<DocumentView *>();
+            command(window, "2");
+            view->verticalScrollBar()->setValue(view->verticalScrollBar()->value() + 33);
+            scroll = view->verticalScrollBar()->value();
+            command(window, "bookmark reler este trecho");
+            command(window, "b");
+            auto *dock = window.findChild<QDockWidget *>("bookmarksDock");
+            QVERIFY(!dock->isVisible());
+            QTest::keyClick(view, Qt::Key_Tab, Qt::ControlModifier);
+            QVERIFY(dock->isVisible());
+            QCOMPARE(window.dockWidgetArea(dock), Qt::RightDockWidgetArea);
+            auto *list = dock->findChild<QListWidget *>();
+            QCOMPARE(list->count(), 2);
+            QCOMPARE(list->item(1)->text(), QString("2: Page 2"));
+            command(window, "rbookmark 2", [] {
+                if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
+                    dialog->setTextValue("Important");
+                    dialog->accept();
+                }
+            });
+            command(window, "dbookmark 1");
+            QCOMPARE(list->count(), 1);
+            QCOMPARE(list->item(0)->text(), QString("2: Important (Page 2)"));
+        }
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(path));
+        command(window, "gbookmark 2");
+        QCOMPARE(window.currentPage(), 1);
+        QCOMPARE(window.findChild<DocumentView *>()->verticalScrollBar()->value(), scroll);
+        command(window, "db 2");
+        command(window, "b");
+        command(window, "gb");
+        auto *list = window.findChild<QListWidget *>("bookmarksList");
+        QVERIFY(list->isVisible());
+        QCOMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->text(), QString("3: Page 2"));
+    }
     void restoreLastSessionWithViewSettings() {
         QSettings().remove("lastSession");
         const auto second = directory_.filePath("session-second.pdf");

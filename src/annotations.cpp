@@ -4,11 +4,16 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QSet>
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 bool AnnotationStore::load(const QString &path, const QString &fingerprint, int pageCount, QString &error)
 {
     items.clear();
+    bookmarks.clear();
+    nextBookmarkId = 1;
     QFile file(path + ".lucubra.json");
     // Read annotations from earlier versions when no file with the current name exists.
     // Saving always uses the current name and leaves the legacy file intact.
@@ -56,7 +61,37 @@ bool AnnotationStore::load(const QString &path, const QString &fingerprint, int 
         }
         loaded.append(mark);
     }
+    QVector<Bookmark> loadedBookmarks;
+    QSet<int> ids;
+    int minimumNextId = 1;
+    if (root.contains("bookmarks") && !root["bookmarks"].isArray()) {
+        error = QStringLiteral("The bookmark list is invalid. The file will not be overwritten.");
+        return false;
+    }
+    for (const auto &value : root["bookmarks"].toArray()) {
+        const auto mark = value.toObject();
+        const int id = mark["id"].toInt(-1);
+        const int page = mark["page"].toInt(-1);
+        const double x = mark["x"].toDouble(-1);
+        const double y = mark["y"].toDouble(-1);
+        if (id < 1 || id == std::numeric_limits<int>::max() || ids.contains(id) ||
+            page < 0 || page >= pageCount || !(x >= 0 && x <= 1 && y >= 0 && y <= 1) ||
+            !mark["name"].isString()) {
+            error = QStringLiteral("The bookmarks contain invalid data. The file will not be overwritten.");
+            return false;
+        }
+        ids.insert(id);
+        minimumNextId = std::max(minimumNextId, id + 1);
+        loadedBookmarks.append({id, page, {x, y}, mark["name"].toString()});
+    }
+    const int nextId = root.contains("nextBookmarkId") ? root["nextBookmarkId"].toInt(-1) : minimumNextId;
+    if (nextId < minimumNextId) {
+        error = QStringLiteral("The bookmark numbering is invalid. The file will not be overwritten.");
+        return false;
+    }
     items = std::move(loaded);
+    bookmarks = std::move(loadedBookmarks);
+    nextBookmarkId = nextId;
     return true;
 }
 
@@ -72,8 +107,13 @@ bool AnnotationStore::save(const QString &path, const QString &fingerprint, QStr
             {"text", mark.text}, {"color", mark.color.name(QColor::HexArgb)}, {"width", mark.width}, {"points", points}});
     }
     QSaveFile file(path + ".lucubra.json");
+    QJsonArray savedBookmarks;
+    for (const auto &mark : bookmarks) {
+        savedBookmarks.append(QJsonObject{{"id", mark.id}, {"page", mark.page}, {"x", mark.position.x()},
+            {"y", mark.position.y()}, {"name", mark.name}});
+    }
     const QByteArray data = QJsonDocument(QJsonObject{{"version", 1}, {"sha256", fingerprint},
-        {"annotations", marks}}).toJson();
+        {"annotations", marks}, {"bookmarks", savedBookmarks}, {"nextBookmarkId", nextBookmarkId}}).toJson();
     if (data.size() > 32 * 1024 * 1024) {
         error = QStringLiteral("Could not save annotations: ") + QStringLiteral("The annotation file exceeds the 32 MB limit.");
         return false;

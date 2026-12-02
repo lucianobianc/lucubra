@@ -16,9 +16,18 @@ struct Annotation {
     QString text;
 };
 
+struct Bookmark {
+    int id;
+    int page;
+    QPointF position;
+    QString name;
+};
+
 class AnnotationStore {
 public:
     QVector<Annotation> items;
+    QVector<Bookmark> bookmarks;
+    int nextBookmarkId = 1;
     bool load(const QString &pdfPath, const QString &fingerprint, int pageCount, QString &error);
     bool save(const QString &pdfPath, const QString &fingerprint, QString &error) const;
 };

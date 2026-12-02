@@ -153,6 +153,22 @@ void DocumentView::restorePosition(int page, QPoint scrollPosition)
     updateVisiblePages();
 }
 
+QPointF DocumentView::bookmarkPosition(int page) const
+{
+    const auto *canvas = pageCanvas(page);
+    const QPoint scroll(horizontalScrollBar()->value(), verticalScrollBar()->value());
+    return canvas ? canvas->normalized(scroll - canvas->pos()) : QPointF{};
+}
+
+void DocumentView::goToBookmark(int page, QPointF position)
+{
+    const auto *canvas = pageCanvas(page);
+    if (!canvas) return;
+    const auto pixel = canvas->mapPageRect(QRectF(position, QSizeF(0, 0))).topLeft().toPoint();
+    restorePosition(page, canvas->pos() + pixel);
+    setFocus();
+}
+
 void DocumentView::setTwoPageView(bool enabled)
 {
     if (twoPageView_ == enabled) return;

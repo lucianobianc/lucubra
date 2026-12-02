@@ -51,6 +51,12 @@ private:
     void setZoom(double zoom);
     void populateOutline();
     void highlightOutlinePage(int page);
+    void createBookmarksPanel();
+    void updateBookmarksList();
+    void jumpToBookmark(int id);
+    void editBookmark(int id, bool remove);
+    Bookmark *bookmarkById(int id);
+    bool executeBookmarkCommand(const QString &name, const QString &argument);
     void updateStatus();
     bool saveAnnotations(bool force = false);
     bool confirmUnsavedChanges();
@@ -79,6 +85,8 @@ private:
     QListWidget *welcomeRecentList_ = nullptr;
     QDockWidget *outlineDock_;
     QTreeWidget *outlineTree_;
+    QDockWidget *bookmarksDock_;
+    QListWidget *bookmarksList_;
     QTreeWidgetItem *activeOutlineItem_ = nullptr;
     QMap<int, QPair<int, QTreeWidgetItem *>> outlineByPage_;
     QMenu *annotationMenu_;

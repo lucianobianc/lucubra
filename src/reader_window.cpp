@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <functional>
 #include <iterator>
+#include <limits>
 
 namespace {
 constexpr auto RecentFilesKey = "recentFiles";
@@ -138,6 +139,7 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
         const int destination = item->data(0, Qt::UserRole).toInt();
         if (destination >= 0) showPage(destination);
     });
+    createBookmarksPanel();
     createActions();
     createAnnotationTools();
     if (showWelcome) createWelcomePage();
@@ -233,6 +235,8 @@ Press <b>Tab</b> after the command and a space to complete a file or folder.</li
 <b>Enter</b> to open, <b>1–9</b> for direct access, or <code>:1</code> through <code>:15</code> followed by Enter.
 These shortcuts also work on the start screen.</li>
 <li>Use <code>:restore</code> or <b>Restore last session</b> on the start screen to reopen the last session.</li>
+<li>Use <code>:b [name]</code> to bookmark a position, <code>:gb 3</code> to jump,
+<code>:rb 3</code> to rename, or <code>:db 3</code> to delete. <b>Ctrl+Tab</b> toggles the bookmarks panel.</li>
 <li>Each PDF opens in a tab. Use <b>Alt+1–9</b>, <b>Alt+0</b> for tab 10, or <code>:tab 12</code>
 to switch. <b>Shift+Tab</b> hides or shows the tab bar. Press <b>x</b> or use
 <code>:tabclose</code> to close the active tab, or use <code>:tabclose 3</code> to close tab 3.</li>
@@ -608,6 +612,7 @@ bool ReaderWindow::loadDocument(const QString &path, bool reportOpenError)
     dirty_ = false;
     history_.clear();
     annotationsWritable_ = annotations_.load(document_.path(), document_.fingerprint(), document_.pageCount(), error);
+    updateBookmarksList();
     for (auto *action : annotationActions_) action->setEnabled(annotationsWritable_);
     strokeSelector_->setEnabled(annotationsWritable_);
     navigateAction_->trigger();
@@ -691,6 +696,121 @@ void ReaderWindow::highlightOutlinePage(int page)
         item->setBackground(0, colors.brush(QPalette::Active, QPalette::Highlight));
         item->setForeground(0, colors.brush(QPalette::Active, QPalette::HighlightedText));
     }
+}
+
+void ReaderWindow::createBookmarksPanel()
+{
+    bookmarksDock_ = new QDockWidget(QStringLiteral("Bookmarks"), this);
+    bookmarksDock_->setObjectName("bookmarksDock");
+    bookmarksList_ = new QListWidget(bookmarksDock_);
+    bookmarksList_->setObjectName("bookmarksList");
+    bookmarksList_->setAccessibleName(bookmarksDock_->windowTitle());
+    bookmarksList_->setContextMenuPolicy(Qt::CustomContextMenu);
+    bookmarksDock_->setWidget(bookmarksList_);
+    addDockWidget(Qt::RightDockWidgetArea, bookmarksDock_);
+    bookmarksDock_->hide();
+    connect(bookmarksList_, &QListWidget::itemActivated, this, [this](QListWidgetItem *item) {
+        jumpToBookmark(item->data(Qt::UserRole).toInt());
+    });
+    connect(bookmarksList_, &QListWidget::customContextMenuRequested, this, [this](const QPoint &point) {
+        const auto *item = bookmarksList_->itemAt(point);
+        if (!item || !annotationsWritable_) return;
+        const int id = item->data(Qt::UserRole).toInt();
+        QMenu menu(this);
+        const auto *rename = menu.addAction(QStringLiteral("Rename…"));
+        const auto *remove = menu.addAction(QStringLiteral("Delete"));
+        const auto *chosen = menu.exec(bookmarksList_->viewport()->mapToGlobal(point));
+        if (chosen == rename || chosen == remove) editBookmark(id, chosen == remove);
+    });
+}
+
+void ReaderWindow::updateBookmarksList()
+{
+    const auto *current = bookmarksList_->currentItem();
+    const int selected = current ? current->data(Qt::UserRole).toInt() : -1;
+    bookmarksList_->clear();
+    for (const auto &mark : annotations_.bookmarks) {
+        const auto page = QStringLiteral("Page %1").arg(mark.page + 1);
+        const auto title = mark.name.isEmpty() ? page : QStringLiteral("%1 (%2)").arg(mark.name, page);
+        auto *item = new QListWidgetItem(QStringLiteral("%1: %2").arg(mark.id).arg(title), bookmarksList_);
+        item->setData(Qt::UserRole, mark.id);
+        if (mark.id == selected) bookmarksList_->setCurrentItem(item);
+    }
+    if (!bookmarksList_->currentItem() && bookmarksList_->count() > 0) bookmarksList_->setCurrentRow(0);
+}
+
+Bookmark *ReaderWindow::bookmarkById(int id)
+{
+    auto &bookmarks = annotations_.bookmarks;
+    const auto found = std::find_if(bookmarks.begin(), bookmarks.end(), [id](const Bookmark &mark) { return mark.id == id; });
+    return found == bookmarks.end() ? nullptr : &*found;
+}
+
+void ReaderWindow::jumpToBookmark(int id)
+{
+    if (const auto *mark = bookmarkById(id)) view_->goToBookmark(mark->page, mark->position);
+}
+
+void ReaderWindow::editBookmark(int id, bool remove)
+{
+    if (!annotationsWritable_) return;
+    auto *mark = bookmarkById(id);
+    if (!mark) return;
+    if (remove) {
+        annotations_.bookmarks.removeIf([id](const Bookmark &bookmark) { return bookmark.id == id; });
+    } else {
+        bool accepted = false;
+        const auto name = QInputDialog::getText(this, QStringLiteral("Rename bookmark"),
+            QStringLiteral("Name"), QLineEdit::Normal, mark->name, &accepted).trimmed();
+        if (!accepted || name == mark->name) return;
+        mark->name = name;
+    }
+    updateBookmarksList();
+    dirty_ = true;
+    saveAnnotations();
+}
+
+bool ReaderWindow::executeBookmarkCommand(const QString &name, const QString &argument)
+{
+    const bool create = name == "b" || name == "bookmark";
+    const bool jump = name == "gb" || name == "gbookmark";
+    const bool remove = name == "db" || name == "dbookmark";
+    const bool rename = name == "rb" || name == "rbookmark";
+    if (!create && !jump && !remove && !rename) return false;
+    if (document_.pageCount() == 0) {
+        commandError(QStringLiteral("Open a PDF to use bookmarks."));
+    } else if (!jump && !annotationsWritable_) {
+        commandError(QStringLiteral("The bookmark file is protected."));
+    } else if (create) {
+        if (annotations_.nextBookmarkId == std::numeric_limits<int>::max()) {
+            commandError(QStringLiteral("No more bookmark numbers are available."));
+            return true;
+        }
+        command_->hide();
+        const int id = annotations_.nextBookmarkId++;
+        annotations_.bookmarks.append({id, page_, view_->bookmarkPosition(page_), argument});
+        updateBookmarksList();
+        dirty_ = true;
+        if (saveAnnotations()) statusBar()->showMessage(QStringLiteral("Bookmark %1 saved.").arg(id), 3000);
+        view_->setFocus();
+    } else if (jump && argument.isEmpty()) {
+        command_->hide();
+        bookmarksDock_->show();
+        bookmarksList_->setFocus();
+    } else {
+        const int id = argument.toInt();
+        if (!bookmarkById(id)) {
+            commandError(QStringLiteral("Enter an existing bookmark number."));
+            return true;
+        }
+        command_->hide();
+        if (jump) jumpToBookmark(id);
+        else {
+            editBookmark(id, remove);
+            view_->setFocus();
+        }
+    }
+    return true;
 }
 
 void ReaderWindow::showPage(int page, bool bottom)
@@ -950,8 +1070,8 @@ void ReaderWindow::completeCommand()
     const bool completingArgument = match.capturedStart(3) >= 0;
     QStringList candidates;
     if (!completingArgument) {
-        candidates = {"chapter", "double", "help", "open", "page", "quit",
-            "recents", "restore", "rotate", "save", "single", "tab", "tabclose", "theme", "wq", "write"};
+        candidates = {"bookmark", "chapter", "dbookmark", "double", "gbookmark", "help", "open", "page", "quit",
+            "recents", "restore", "rotate", "rbookmark", "save", "single", "tab", "tabclose", "theme", "wq", "write"};
     } else {
         const auto name = match.captured(2);
         if (name == "rotate") candidates = {"right", "left"};
@@ -1017,6 +1137,7 @@ void ReaderWindow::executeCommand()
     const qsizetype separator = value.indexOf(QRegularExpression("\\s"));
     const QString name = separator < 0 ? value : value.left(separator);
     const QString argument = separator < 0 ? QString{} : value.mid(separator).trimmed();
+    if (executeBookmarkCommand(name, argument)) return;
     if (tabs_ && name == "restore") {
         if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :restore")); return; }
         command_->hide();
@@ -1205,6 +1326,13 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         return true;
     }
     if (QApplication::activePopupWidget()) return false;
+    if (document_.pageCount() > 0 && key->key() == Qt::Key_Tab && key->modifiers() == Qt::ControlModifier) {
+        const bool show = bookmarksDock_->isHidden();
+        bookmarksDock_->setVisible(show);
+        if (show) bookmarksList_->setFocus();
+        else focusReader();
+        return true;
+    }
     if (tabs_) {
         const auto modifiers = key->modifiers() & ~Qt::KeypadModifier;
         if (modifiers == Qt::AltModifier && key->key() >= Qt::Key_0 && key->key() <= Qt::Key_9) {
