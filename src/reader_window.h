@@ -79,6 +79,7 @@ private:
     QListWidget *welcomeRecentList_ = nullptr;
     QDockWidget *outlineDock_;
     QTreeWidget *outlineTree_;
+    QTreeWidgetItem *activeOutlineItem_ = nullptr;
     QMap<int, QPair<int, QTreeWidgetItem *>> outlineByPage_;
     QMenu *annotationMenu_;
     QComboBox *themeSelector_;

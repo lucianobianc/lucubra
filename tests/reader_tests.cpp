@@ -350,6 +350,10 @@ private slots:
         QTest::keyClick(scroll, Qt::Key_J, Qt::ShiftModifier);
         QCOMPARE(tree->currentItem(), section);
         QVERIFY(chapter->isExpanded());
+        QVERIFY(scroll->hasFocus());
+        QVERIFY(section->font(0).bold());
+        QCOMPARE(section->background(0), tree->palette().brush(QPalette::Active, QPalette::Highlight));
+        QVERIFY(!chapter->data(0, Qt::BackgroundRole).isValid());
         scroll->verticalScrollBar()->setValue(scroll->pageCanvas(2)->y());
         QCOMPARE(window.currentPage(), 2);
         QCOMPARE(tree->currentItem(), section);

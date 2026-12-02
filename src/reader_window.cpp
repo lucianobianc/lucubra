@@ -401,6 +401,7 @@ void ReaderWindow::applyTheme(int index)
     setPalette(colors);
     annotationMenu_->setPalette(colors);
     scroll_->viewport()->setPalette(colors);
+    highlightOutlinePage(page_);
     updateToolIcons(palette().color(QPalette::WindowText));
 }
 
@@ -625,6 +626,7 @@ void ReaderWindow::focusReader()
 
 void ReaderWindow::populateOutline()
 {
+    activeOutlineItem_ = nullptr;
     outlineByPage_.clear();
     outlineTree_->clear();
     std::function<void(const QVector<Poppler::OutlineItem> &, QTreeWidgetItem *, int)> append;
@@ -660,11 +662,27 @@ void ReaderWindow::highlightOutlinePage(int page)
     const auto &destinations = outlineByPage_;
     const auto next = destinations.upperBound(page);
     auto *item = next == destinations.cbegin() ? nullptr : std::prev(next).value().second;
-    if (outlineTree_->currentItem() == item) return;
-    outlineTree_->setCurrentItem(item);
-    if (!item) return;
-    for (auto *parent = item->parent(); parent; parent = parent->parent()) parent->setExpanded(true);
-    outlineTree_->scrollToItem(item);
+    if (activeOutlineItem_ != item) {
+        if (activeOutlineItem_) {
+            for (int role : {Qt::FontRole, Qt::BackgroundRole, Qt::ForegroundRole})
+                activeOutlineItem_->setData(0, role, {});
+        }
+        activeOutlineItem_ = item;
+        outlineTree_->setCurrentItem(item, 0, QItemSelectionModel::Clear);
+        if (item) {
+            auto font = outlineTree_->font();
+            font.setBold(true);
+            item->setFont(0, font);
+            for (auto *parent = item->parent(); parent; parent = parent->parent()) parent->setExpanded(true);
+            outlineTree_->scrollToItem(item);
+        }
+    }
+    if (item) {
+        // Use explicit brushes so the reading position stays visible when the PDF has focus.
+        const auto colors = outlineTree_->palette();
+        item->setBackground(0, colors.brush(QPalette::Active, QPalette::Highlight));
+        item->setForeground(0, colors.brush(QPalette::Active, QPalette::HighlightedText));
+    }
 }
 
 void ReaderWindow::showPage(int page, bool bottom)
