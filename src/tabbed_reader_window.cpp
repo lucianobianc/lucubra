@@ -1,14 +1,20 @@
 #include "tabbed_reader_window.h"
 #include "reader_window.h"
 #include <QCloseEvent>
+#include <QAction>
+#include <QDockWidget>
 #include <QFileInfo>
+#include <QScrollBar>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QStackedWidget>
+#include <QStatusBar>
 #include <QTabBar>
 #include <QTextBoundaryFinder>
 #include <QVBoxLayout>
 
 namespace {
+constexpr auto SessionKey = "lastSession";
 QString documentIdentity(const QString &path)
 {
     const QFileInfo file(path);
@@ -64,6 +70,11 @@ ReaderWindow *TabbedReaderWindow::readerAt(int index) const
 
 bool TabbedReaderWindow::openDocument(const QString &path)
 {
+    return openDocument(path, true);
+}
+
+bool TabbedReaderWindow::openDocument(const QString &path, bool reportOpenError)
+{
     const auto identity = documentIdentity(path);
     for (int index = 0; index < tabCount(); ++index) {
         if (bar_->tabData(index).toString() == identity) {
@@ -74,7 +85,7 @@ bool TabbedReaderWindow::openDocument(const QString &path)
     }
 
     auto *reader = new ReaderWindow(readers_, this, false);
-    if (!reader->loadDocument(path)) {
+    if (!reader->loadDocument(path, reportOpenError)) {
         reader->deleteLater();
         return false;
     }
@@ -85,6 +96,72 @@ bool TabbedReaderWindow::openDocument(const QString &path)
     updateTabBar();
     selectTab(index);
     return true;
+}
+
+bool TabbedReaderWindow::hasLastSession() const
+{
+    return !QSettings().value(SessionKey).toMap().value("tabs").toList().isEmpty();
+}
+
+void TabbedReaderWindow::restoreLastSession()
+{
+    const auto session = QSettings().value(SessionKey).toMap();
+    const auto savedTabs = session.value("tabs").toList();
+    if (tabCount() == 0) tabBarEnabled_ = session.value("tabBarEnabled", true).toBool();
+    const int savedActive = session.value("activeTab", 0).toInt();
+    int firstRestored = -1;
+    int active = -1;
+    int failed = 0;
+    for (qsizetype i = 0; i < savedTabs.size(); ++i) {
+        const auto tab = savedTabs[i].toMap();
+        const int oldCount = tabCount();
+        const auto path = tab.value("path").toString();
+        if (path.isEmpty() || !openDocument(path, false)) {
+            ++failed;
+            continue;
+        }
+        const int index = currentTab();
+        if (firstRestored < 0) firstRestored = index;
+        if (i == savedActive) active = index;
+        if (tabCount() == oldCount) continue;
+
+        auto *reader = readerAt(index);
+        reader->applyTheme(tab.value("theme", 0).toInt());
+        reader->twoPageAction_->setChecked(tab.value("twoPages", false).toBool());
+        reader->setZoom(tab.value("zoom", 1.0).toDouble());
+        const int rotation = tab.value("rotation", 0).toInt();
+        if (rotation != 0) reader->view_->rotatePages(rotation);
+        reader->outlineDock_->setVisible(tab.value("outlineVisible", true).toBool() &&
+            reader->outlineDock_->toggleViewAction()->isEnabled());
+        const int page = qBound(0, tab.value("page", 0).toInt(), reader->document_.pageCount() - 1);
+        reader->view_->restorePosition(page, tab.value("scrollPosition").toPoint());
+    }
+    selectTab(active >= 0 ? active : firstRestored);
+    auto *reader = static_cast<ReaderWindow *>(readers_->currentWidget());
+    if (failed > 0)
+        reader->statusBar()->showMessage(QStringLiteral("Could not reopen %1 PDF(s) from the last session.").arg(failed), 6000);
+    else if (savedTabs.isEmpty())
+        reader->statusBar()->showMessage(QStringLiteral("No saved session."), 4000);
+    reader->focusReader();
+}
+
+void TabbedReaderWindow::saveSession() const
+{
+    if (tabCount() == 0) return;
+    QVariantList savedTabs;
+    for (int index = 0; index < tabCount(); ++index) {
+        const auto *reader = readerAt(index);
+        const auto *view = reader->view_;
+        const QPoint scrollPosition(view->horizontalScrollBar()->value(), view->verticalScrollBar()->value());
+        savedTabs.append(QVariantMap{
+            {"path", reader->document_.path()}, {"page", reader->currentPage()}, {"scrollPosition", scrollPosition},
+            {"theme", reader->readingTheme_}, {"zoom", reader->zoom_}, {"rotation", view->rotation()},
+            {"twoPages", reader->twoPageAction_->isChecked()}, {"outlineVisible", !reader->outlineDock_->isHidden()}
+        });
+    }
+    QSettings().setValue(SessionKey, QVariantMap{
+        {"tabs", savedTabs}, {"activeTab", currentTab()}, {"tabBarEnabled", tabBarEnabled_}
+    });
 }
 
 void TabbedReaderWindow::selectTab(int index)
@@ -167,5 +244,6 @@ void TabbedReaderWindow::closeEvent(QCloseEvent *event)
             return;
         }
     }
+    saveSession();
     event->accept();
 }

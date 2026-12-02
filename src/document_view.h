@@ -17,6 +17,8 @@ public:
     void setZoom(double zoom);
     void setTwoPageView(bool enabled);
     void rotatePages(int quarterTurns);
+    int rotation() const { return quarterTurns_; }
+    void restorePosition(int page, QPoint scrollPosition);
     void setTheme(PageCanvas::Theme theme);
     void setTool(PageCanvas::Tool tool);
     void setColor(QColor color);

@@ -33,7 +33,7 @@ protected:
 private:
     friend class TabbedReaderWindow;
     ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showWelcome);
-    bool loadDocument(const QString &path);
+    bool loadDocument(const QString &path, bool reportOpenError = true);
     void focusReader();
     void createActions();
     void createAnnotationTools();

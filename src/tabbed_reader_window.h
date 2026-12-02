@@ -17,6 +17,10 @@ private:
     int tabCount() const;
     int currentTab() const;
     bool isCurrent(const ReaderWindow *reader) const;
+    bool openDocument(const QString &path, bool reportOpenError);
+    bool hasLastSession() const;
+    void restoreLastSession();
+    void saveSession() const;
     ReaderWindow *readerAt(int index) const;
     void selectTab(int index);
     void closeTab(int index);

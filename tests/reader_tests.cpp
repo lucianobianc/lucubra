@@ -25,6 +25,7 @@
 #include <QLineEdit>
 #include <QPainter>
 #include <QPdfWriter>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QScopeGuard>
@@ -745,6 +746,58 @@ private slots:
         command(*other, "tabclose");
         QCOMPARE(window.palette().color(QPalette::Window), systemBackground);
     }
+    void restoreLastSessionWithViewSettings() {
+        QSettings().remove("lastSession");
+        const auto second = directory_.filePath("session-second.pdf");
+        QVERIFY(QFile::copy(pdf_, second));
+        QSize savedPageSize;
+        int savedScroll = 0;
+        {
+            TabbedReaderWindow window;
+            window.show();
+            window.activateWindow();
+            QApplication::processEvents();
+            QVERIFY(window.openDocument(pdf_));
+            QVERIFY(window.openDocument(second));
+            auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+            auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+            command(*reader, "theme burgundy");
+            command(*reader, "double");
+            command(*reader, "rotate");
+            command(*reader, "2");
+            auto *view = reader->findChild<DocumentView *>();
+            QTest::keyClicks(view, "+");
+            view->verticalScrollBar()->setValue(view->verticalScrollBar()->value() + 30);
+            savedScroll = view->verticalScrollBar()->value();
+            savedPageSize = view->pageCanvas(1)->size();
+            QVERIFY(window.close());
+        }
+        TabbedReaderWindow window;
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+        auto *button = window.findChild<QPushButton *>("restoreLastSession");
+        QVERIFY(button && button->isVisible());
+        QTest::mouseClick(button, Qt::LeftButton);
+        auto *bar = window.findChild<QTabBar *>("documentTabs");
+        auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+        QCOMPARE(bar->count(), 2);
+        QCOMPARE(bar->currentIndex(), 1);
+        auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        QCOMPARE(reader->currentPage(), 1);
+        auto *view = reader->findChild<DocumentView *>();
+        QCOMPARE(view->rotation(), 1);
+        QVERIFY(action(*reader, "Two-page view")->isChecked());
+        QCOMPARE(reader->findChild<QComboBox *>("readingTheme")->currentIndex(), 3);
+        QVERIFY(view->pageCanvas(1)->width() > view->pageCanvas(1)->height());
+        QCOMPARE(view->pageCanvas(1)->size(), savedPageSize);
+        QCOMPARE(view->verticalScrollBar()->value(), savedScroll);
+        command(*reader, "3");
+        command(*reader, "restore");
+        QCOMPARE(bar->count(), 2);
+        QCOMPARE(reader->currentPage(), 2);
+        QSettings().remove("lastSession");
+    }
     void multiplePdfTabsKeepTheirState() {
         const auto second = directory_.filePath("The second PDF has a deliberately long title.pdf");
         const auto third = directory_.filePath("third-tab.pdf");
@@ -995,6 +1048,8 @@ private slots:
         QTest::keyClick(input, Qt::Key_Tab);
         QCOMPARE(input->text(), QString(":recents"));
         QVERIFY(input->hasFocus());
+        QTest::keyClick(input, Qt::Key_Tab);
+        QCOMPARE(input->text(), QString(":restore"));
         QTest::keyClick(input, Qt::Key_Tab);
         QCOMPARE(input->text(), QString(":rotate"));
         QTest::keyClicks(input, " l");

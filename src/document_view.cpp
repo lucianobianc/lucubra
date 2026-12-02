@@ -143,6 +143,16 @@ void DocumentView::revealPageHorizontally(const PageCanvas *canvas)
     bar->setValue(std::clamp(bar->value(), minimum, maximum));
 }
 
+void DocumentView::restorePosition(int page, QPoint scrollPosition)
+{
+    positioning_ = true;
+    horizontalScrollBar()->setValue(scrollPosition.x());
+    verticalScrollBar()->setValue(scrollPosition.y());
+    positioning_ = false;
+    setCurrentPage(page);
+    updateVisiblePages();
+}
+
 void DocumentView::setTwoPageView(bool enabled)
 {
     if (twoPageView_ == enabled) return;

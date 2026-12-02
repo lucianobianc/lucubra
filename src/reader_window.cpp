@@ -36,6 +36,7 @@
 #include <QDir>
 #include <QTreeWidget>
 #include <QTextBrowser>
+#include <QPushButton>
 #include <algorithm>
 #include <functional>
 #include <iterator>
@@ -231,6 +232,7 @@ Press <b>Tab</b> after the command and a space to complete a file or folder.</li
 <li><code>:recents</code> lists recent PDFs. Use <b>j</b> and <b>k</b> to move,
 <b>Enter</b> to open, <b>1–9</b> for direct access, or <code>:1</code> through <code>:15</code> followed by Enter.
 These shortcuts also work on the start screen.</li>
+<li>Use <code>:restore</code> or <b>Restore last session</b> on the start screen to reopen the last session.</li>
 <li>Each PDF opens in a tab. Use <b>Alt+1–9</b>, <b>Alt+0</b> for tab 10, or <code>:tab 12</code>
 to switch. <b>Shift+Tab</b> hides or shows the tab bar. Press <b>x</b> or use
 <code>:tabclose</code> to close the active tab, or use <code>:tabclose 3</code> to close tab 3.</li>
@@ -482,6 +484,12 @@ void ReaderWindow::createWelcomePage()
     layout->addWidget(panel, 1);
     layout->addStretch();
     auto *content = new QVBoxLayout(panel);
+    if (tabs_ && tabs_->hasLastSession()) {
+        auto *restore = new QPushButton(QStringLiteral("Restore last session"), panel);
+        restore->setObjectName("restoreLastSession");
+        content->addWidget(restore, 0, Qt::AlignLeft);
+        connect(restore, &QPushButton::clicked, tabs_, &TabbedReaderWindow::restoreLastSession);
+    }
     auto *title = new QLabel(QStringLiteral("Recent PDFs"), panel);
     auto headingFont = title->font();
     headingFont.setBold(true);
@@ -587,12 +595,12 @@ bool ReaderWindow::openDocument(const QString &path)
     return tabs_ ? tabs_->openDocument(path) : loadDocument(path);
 }
 
-bool ReaderWindow::loadDocument(const QString &path)
+bool ReaderWindow::loadDocument(const QString &path, bool reportOpenError)
 {
     if (!confirmUnsavedChanges()) return false;
     QString error;
     if (!document_.open(path, error)) {
-        QMessageBox::warning(this, QStringLiteral("Open PDF"), error);
+        if (reportOpenError) QMessageBox::warning(this, QStringLiteral("Open PDF"), error);
         return false;
     }
     stopFind();
@@ -943,7 +951,7 @@ void ReaderWindow::completeCommand()
     QStringList candidates;
     if (!completingArgument) {
         candidates = {"chapter", "double", "help", "open", "page", "quit",
-            "recents", "rotate", "save", "single", "tab", "tabclose", "theme", "wq", "write"};
+            "recents", "restore", "rotate", "save", "single", "tab", "tabclose", "theme", "wq", "write"};
     } else {
         const auto name = match.captured(2);
         if (name == "rotate") candidates = {"right", "left"};
@@ -1009,6 +1017,12 @@ void ReaderWindow::executeCommand()
     const qsizetype separator = value.indexOf(QRegularExpression("\\s"));
     const QString name = separator < 0 ? value : value.left(separator);
     const QString argument = separator < 0 ? QString{} : value.mid(separator).trimmed();
+    if (tabs_ && name == "restore") {
+        if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :restore")); return; }
+        command_->hide();
+        tabs_->restoreLastSession();
+        return;
+    }
     if (tabs_ && (name == "tab" || name == "tabclose")) {
         const bool closing = name == "tabclose";
         const int number = closing && argument.isEmpty() ? tabs_->currentTab() + 1 : argument.toInt();
