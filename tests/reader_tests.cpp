@@ -1090,6 +1090,13 @@ private slots:
         auto *view = window.findChild<DocumentView *>();
         auto *input = window.findChild<QLineEdit *>("pageCommand");
         QTest::keyClicks(view, ":");
+        QTest::keyClicks(input, "g");
+        for (const auto &expected : {QString(":gbookmark"), QString(":gb"), QString(":gbookmark")}) {
+            QTest::keyClick(input, Qt::Key_Tab);
+            QCOMPARE(input->text(), expected);
+        }
+        QTest::keyClick(input, Qt::Key_Escape);
+        QTest::keyClicks(view, ":");
         QTest::keyClicks(input, "r");
         QTest::keyClick(input, Qt::Key_Tab);
         QCOMPARE(input->text(), QString(":recents"));

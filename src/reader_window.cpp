@@ -1071,7 +1071,8 @@ void ReaderWindow::completeCommand()
     QStringList candidates;
     if (!completingArgument) {
         candidates = {"bookmark", "chapter", "dbookmark", "double", "gbookmark", "help", "open", "page", "quit",
-            "recents", "restore", "rotate", "rbookmark", "save", "single", "tab", "tabclose", "theme", "wq", "write"};
+            "recents", "restore", "rotate", "rbookmark", "save", "single", "tab", "tabclose", "theme", "wq", "write",
+            "b", "c", "db", "gb", "h", "o", "p", "q", "rb", "s", "t", "w"};
     } else {
         const auto name = match.captured(2);
         if (name == "rotate") candidates = {"right", "left"};
@@ -1083,11 +1084,11 @@ void ReaderWindow::completeCommand()
     const qsizetype end = cycling ? completionPrefixEnd_ : text.size();
     const auto prefix = text.mid(start, end - start);
     candidates.removeIf([&prefix](const QString &candidate) {
-        return !candidate.startsWith(prefix) || candidate == prefix;
+        return !candidate.startsWith(prefix);
     });
     if (candidates.isEmpty()) return;
 
-    const auto current = cycling ? candidates.indexOf(text.mid(start)) : -1;
+    const auto current = candidates.indexOf(text.mid(start));
     const auto &completion = candidates[(current + 1) % candidates.size()];
     command_->setText(text.left(start) + completion);
     completionPrefixEnd_ = end;
