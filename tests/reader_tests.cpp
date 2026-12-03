@@ -880,6 +880,9 @@ private slots:
         command(window, "gbookmark 2");
         QCOMPARE(window.currentPage(), 1);
         QCOMPARE(window.findChild<DocumentView *>()->verticalScrollBar()->value(), scroll);
+        command(window, "1");
+        QTest::keyClick(window.findChild<DocumentView *>(), Qt::Key_2, Qt::ControlModifier);
+        QCOMPARE(window.currentPage(), 1);
         command(window, "db 2");
         command(window, "b");
         command(window, "gb");
@@ -987,6 +990,10 @@ private slots:
         QCOMPARE(first->palette(), firstPalette);
         QVERIFY(bar->isHidden());
         QTest::keyClick(firstView, Qt::Key_Tab, Qt::ShiftModifier);
+        QVERIFY(bar->isVisible());
+        command(*first, "tabs");
+        QVERIFY(bar->isHidden());
+        command(*first, "tabs");
         QVERIFY(bar->isVisible());
 
         QVERIFY(window.openDocument(second));

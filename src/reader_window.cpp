@@ -301,7 +301,7 @@ Press <b>Tab</b> after the command and a space to complete a file or folder.</li
 These shortcuts also work on the start screen.</li>
 <li>Use <code>:restore</code> or <b>Restore last session</b> on the start screen to reopen the last session.</li>
 <li>Each PDF opens in a tab. Use <b>Alt+1–9</b>, <b>Alt+0</b> for tab 10, or <code>:tab 12</code>
-to switch. <b>Shift+Tab</b> hides or shows the tab bar. Press <b>x</b> or use
+to switch. <b>Shift+Tab</b> or <code>:tabs</code> hides or shows the tab bar. Press <b>x</b> or use
 <code>:tabclose</code> to close the active tab, or use <code>:tabclose 3</code> to close tab 3.</li>
 <li>Type <b>:</b> to enter a command, <b>Tab</b> to complete or cycle through matches,
 <b>Enter</b> to run it, and <b>Esc</b> to cancel. <code>:q</code> or <code>:quit</code> closes the reader.</li>
@@ -337,7 +337,8 @@ In find mode, <b>n / p</b> move to the next or previous match and <b>Esc</b> exi
 the current position. The name is optional.</li>
 <li>Click <b>Bookmarks</b> in the toolbox, press <b>Ctrl+Tab</b>, or use <code>:bookmarks</code> to toggle the panel.
 Double-click a bookmark or press <b>Enter</b> to jump to its position.
-Use <code>:gb 3</code> / <code>:gbookmark 3</code> to jump directly, or <code>:gb</code> to focus the list.</li>
+Use <b>Ctrl+1–9</b> or <b>Ctrl+0</b> for bookmark 10. Use <code>:gb 3</code> / <code>:gbookmark 3</code>
+to jump by any number, or <code>:gb</code> to focus the list.</li>
 <li>Right-click a bookmark to rename or delete it. The commands are
 <code>:rb 3</code> / <code>:rbookmark 3</code> and <code>:db 3</code> / <code>:dbookmark 3</code>.
 Bookmark numbers are preserved when you delete another bookmark.</li>
@@ -1186,7 +1187,7 @@ void ReaderWindow::completeCommand()
     QStringList candidates;
     if (!completingArgument) {
         candidates = {"bookmark", "bookmarks", "chapter", "dbookmark", "double", "gbookmark", "help", "open", "outline", "page", "quit",
-            "recents", "restore", "rotate", "rbookmark", "save", "single", "tab", "tabclose", "theme", "wq", "write",
+            "recents", "restore", "rotate", "rbookmark", "save", "single", "tab", "tabclose", "tabs", "theme", "wq", "write",
             "b", "c", "db", "gb", "h", "o", "p", "q", "rb", "s", "t", "w"};
     } else {
         const auto name = match.captured(2);
@@ -1253,6 +1254,13 @@ void ReaderWindow::executeCommand()
     const qsizetype separator = value.indexOf(QRegularExpression("\\s"));
     const QString name = separator < 0 ? value : value.left(separator);
     const QString argument = separator < 0 ? QString{} : value.mid(separator).trimmed();
+    if (tabs_ && name == "tabs") {
+        if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :tabs")); return; }
+        command_->hide();
+        tabs_->toggleTabBar();
+        focusReader();
+        return;
+    }
     if (name == "outline" || name == "bookmarks") {
         if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :%1").arg(name)); return; }
         if (document_.pageCount() == 0) { commandError(QStringLiteral("Open a PDF first.")); return; }
@@ -1518,8 +1526,14 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         togglePanel(bookmarksDock_);
         return true;
     }
+    const auto modifiers = key->modifiers() & ~Qt::KeypadModifier;
+    if (!editing && document_.pageCount() > 0 && modifiers == Qt::ControlModifier &&
+        key->key() >= Qt::Key_0 && key->key() <= Qt::Key_9) {
+        const int digit = key->key() - Qt::Key_0;
+        jumpToBookmark(digit == 0 ? 10 : digit);
+        return true;
+    }
     if (tabs_) {
-        const auto modifiers = key->modifiers() & ~Qt::KeypadModifier;
         if (modifiers == Qt::AltModifier && key->key() >= Qt::Key_0 && key->key() <= Qt::Key_9) {
             const int digit = key->key() - Qt::Key_0;
             tabs_->selectTab(digit == 0 ? 9 : digit - 1);

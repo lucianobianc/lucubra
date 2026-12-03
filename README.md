@@ -23,6 +23,7 @@ AppImage executable and run it.
 | `:recents` | List recently opened PDFs. |
 | `:restore` | Reopen the last session with each PDF’s reading settings. |
 | `:b [name]`, `:gb 3` | Bookmark the current position or jump to bookmark 3. |
+| `Ctrl+1`–`Ctrl+9`, `Ctrl+0` | Jump to bookmark 1–9 or 10. |
 | `Ctrl+Tab`, `:rb 3`, `:db 3` | Toggle bookmarks, rename bookmark 3, or delete it. |
 | `:outline`, `:bookmarks` | Toggle the outline or bookmarks panel. |
 | `h` / `j` / `k` / `l` | Scroll left, down, up, or right. |
@@ -32,6 +33,7 @@ AppImage executable and run it.
 | `+` / `-`, Ctrl + mouse wheel | Zoom in or out. |
 | `1` / `2`, `r` / `R`, `t` | Switch page layout, rotate, or cycle reading themes. |
 | `Alt+1`–`Alt+9`, `:tab 3` | Switch PDF tabs. |
+| `Shift+Tab`, `:tabs` | Toggle the tab bar. |
 | `x`, `:q` | Close the focused popup, panel, or PDF tab, or quit Lucubra with `:q`. |
 | `Ctrl+C`, `Ctrl+S` | Copy selected text or save annotations. |
 | Right-click, `?` | Open the toolbox or show the full shortcut guide. |
