@@ -666,12 +666,7 @@ void ReaderWindow::showRecentFiles()
 
     addPickerIndex(dialog, layout, list, status, QStringLiteral("recentFileIndex"));
 
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Open | QDialogButtonBox::Cancel, &dialog);
-    layout->addWidget(buttons);
-    auto *open = buttons->button(QDialogButtonBox::Open);
-    open->setEnabled(list->currentItem() != nullptr);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    const auto openItem = [this, &dialog, status](QListWidgetItem *item) {
+    connect(list, &QListWidget::itemActivated, &dialog, [this, &dialog, status](QListWidgetItem *item) {
         const auto path = item->data(Qt::UserRole).toString();
         if (!QFileInfo(path).isFile()) {
             status->setText(QStringLiteral("File is unavailable: %1").arg(QDir::toNativeSeparators(path)));
@@ -679,10 +674,6 @@ void ReaderWindow::showRecentFiles()
         } else if (openDocument(path)) {
             dialog.accept();
         }
-    };
-    connect(list, &QListWidget::itemActivated, &dialog, openItem);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, [list, openItem] {
-        if (auto *item = list->currentItem()) openItem(item);
     });
     list->setFocus();
     dialog.exec();
