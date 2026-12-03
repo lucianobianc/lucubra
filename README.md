@@ -19,7 +19,7 @@ AppImage executable and run it.
 
 | Command or shortcut | Action |
 | --- | --- |
-| `Ctrl+O`, `:open` | Open the file picker. Use `:open path` to open a PDF directly. |
+| `o`, `Ctrl+O`, `:open` | Open the file picker. Use `j`/`k` to move and `h`/`l` to navigate folders. Use `:open path` to open a PDF directly. |
 | `:recents` | List recently opened PDFs. |
 | `:restore` | Reopen the last session with each PDF’s reading settings. |
 | `:b [name]`, `:gb 3` | Bookmark the current position or jump to bookmark 3. |

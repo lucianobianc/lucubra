@@ -13,6 +13,7 @@
 #include <QVBoxLayout>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemModel>
 #include <QKeyEvent>
 #include <QInputDialog>
 #include <QLabel>
@@ -145,6 +146,52 @@ void sendNavigationArrow(QWidget *target, int arrow)
     QKeyEvent event(QEvent::KeyPress, arrow, Qt::NoModifier);
     QApplication::sendEvent(target, &event);
 }
+
+class PdfPicker : public QFileDialog {
+public:
+    PdfPicker(QWidget *parent, bool multiple) : QFileDialog(parent)
+    {
+        setOption(QFileDialog::DontUseNativeDialog);
+        setWindowTitle(QStringLiteral("Open PDF"));
+        setFileMode(multiple ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
+        setNameFilter(QStringLiteral("PDF documents (*.pdf)"));
+        if (auto *buttons = findChild<QDialogButtonBox *>()) buttons->hide();
+    }
+
+    QAbstractItemView *fileView() const
+    {
+        return findChild<QAbstractItemView *>(viewMode() == QFileDialog::List ? "listView" : "treeView");
+    }
+
+    bool handleKey(int key, int arrow, QWidget *focus)
+    {
+        auto *view = fileView();
+        const bool onFiles = view && focus && (focus == view || view->isAncestorOf(focus));
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+            if (onFiles) {
+                const QFileInfo entry(view->currentIndex().data(QFileSystemModel::FilePathRole).toString());
+                if (entry.isDir()) setDirectory(entry.absoluteFilePath());
+                else accept();
+                return true;
+            }
+            if (focus && focus == findChild<QLineEdit *>("fileNameEdit")) {
+                accept();
+                return true;
+            }
+        }
+        if (!onFiles || !arrow) return false;
+        if (arrow == Qt::Key_Left) {
+            auto parent = directory();
+            if (parent.cdUp()) setDirectory(parent);
+        } else if (arrow == Qt::Key_Right) {
+            const QFileInfo entry(view->currentIndex().data(QFileSystemModel::FilePathRole).toString());
+            if (entry.isDir()) setDirectory(entry.absoluteFilePath());
+        } else {
+            sendNavigationArrow(view, arrow);
+        }
+        return true;
+    }
+};
 
 void moveToolboxFocus(QGridLayout *layout, int arrow)
 {
@@ -293,7 +340,8 @@ void ReaderWindow::createActions()
         guide->setHtml(QStringLiteral(R"(
 <h2>Open PDFs and run commands</h2>
 <ul>
-<li><b>Ctrl+O</b> or <code>:open</code> opens the file picker.
+<li><b>o</b>, <b>Ctrl+O</b>, or <code>:open</code> opens the file picker.
+Use <b>j / k</b> to move, <b>h / l</b> to go up or enter a folder, and <b>Enter</b> to open.
 Use <code>:open "file path.pdf"</code> to open by path. <code>:o</code> works too.
 Press <b>Tab</b> after the command and a space to complete a file or folder.</li>
 <li><code>:recents</code> lists recent PDFs. Use <b>j</b> and <b>k</b> to move,
@@ -567,14 +615,14 @@ void ReaderWindow::updateToolIcons(QColor foreground)
 void ReaderWindow::openFilePicker()
 {
     annotationMenu_->hide();
-    if (tabs_) {
-        const auto paths = QFileDialog::getOpenFileNames(this, QStringLiteral("Open PDF"), {},
-            QStringLiteral("PDF documents (*.pdf)"));
-        for (const auto &path : paths) openDocument(path);
-        return;
+    PdfPicker dialog(this, tabs_ != nullptr);
+    QTimer::singleShot(0, &dialog, [&dialog] {
+        if (auto *view = dialog.fileView()) view->setFocus();
+    });
+    if (dialog.exec() == QDialog::Accepted) {
+        for (const auto &path : dialog.selectedFiles()) openDocument(path);
     }
-    const auto path = QFileDialog::getOpenFileName(this, QStringLiteral("Open PDF"), {}, QStringLiteral("PDF documents (*.pdf)"));
-    if (!path.isEmpty()) openDocument(path);
+    if (!tabs_ || tabs_->isCurrent(this)) focusReader();
 }
 
 void ReaderWindow::populateRecentList(QListWidget *list, const QStringList &paths)
@@ -1506,6 +1554,9 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     }
     if (auto *modal = QApplication::activeModalWidget()) {
         if (modal->parentWidget() == this) {
+            if (auto *picker = dynamic_cast<PdfPicker *>(modal); picker && !modified &&
+                picker->handleKey(key->key(), editing ? 0 : arrow, focus))
+                return true;
             const bool recent = modal->objectName() == "recentFilesDialog";
             const bool chapters = modal->objectName() == "chapterDialog";
             if (recent || chapters) {
@@ -1639,6 +1690,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     else if (uppercase(Qt::Key_R, "R")) view_->rotatePages(-1);
     else if (text == "r") view_->rotatePages(1);
     else if (text == "a") showAnnotationTools(scroll_->viewport()->mapToGlobal(scroll_->viewport()->rect().center()));
+    else if (text == "o") { if (!key->isAutoRepeat()) openFilePicker(); }
     else if (text == "b") { if (!key->isAutoRepeat()) promptBookmark(); }
     else if (text == "t") applyTheme((readingTheme_ + 1) % 4);
     else if (key->key() == Qt::Key_Tab) {

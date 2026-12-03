@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QInputDialog>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QContextMenuEvent>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -1566,6 +1567,53 @@ private slots:
             QVERIFY(sawDialog);
             QVERIFY(!menu->isVisible());
         }
+    }
+    void openPickerNavigatesWithVimKeys() {
+        const auto root = directory_.filePath("picker-root");
+        const auto folder = QDir(root).filePath("child");
+        QVERIFY(QDir().mkpath(folder));
+        QVERIFY(QFile::copy(pdf_, QDir(folder).filePath("a.pdf")));
+        QVERIFY(QFile::copy(pdf_, QDir(folder).filePath("b.pdf")));
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        auto *view = window.findChild<DocumentView *>();
+        bool usedPicker = false;
+        QTimer::singleShot(0, [&] {
+            auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            if (!picker) return;
+            auto *list = picker->findChild<QAbstractItemView *>(
+                picker->viewMode() == QFileDialog::List ? "listView" : "treeView");
+            auto *buttons = picker->findChild<QDialogButtonBox *>();
+            if (!list || !buttons || buttons->isVisible()) { picker->reject(); return; }
+            const auto selectFirst = [list](int minimum) {
+                for (int retry = 0; retry < 100; ++retry) {
+                    const auto rootIndex = list->rootIndex();
+                    if (list->model()->rowCount(rootIndex) >= minimum) {
+                        list->setCurrentIndex(list->model()->index(0, 0, rootIndex));
+                        list->setFocus();
+                        return true;
+                    }
+                    QTest::qWait(10);
+                }
+                return false;
+            };
+            picker->setDirectory(root);
+            if (!selectFirst(1)) { picker->reject(); return; }
+            QTest::keyClicks(list, "l");
+            if (picker->directory().absolutePath() != folder) { picker->reject(); return; }
+            QTest::keyClicks(list, "h");
+            if (picker->directory().absolutePath() != root || !selectFirst(1)) { picker->reject(); return; }
+            QTest::keyClicks(list, "l");
+            if (!selectFirst(2)) { picker->reject(); return; }
+            QTest::keyClicks(list, "jkj");
+            usedPicker = list->currentIndex().data().toString() == "b.pdf";
+            QTest::keyClick(list, Qt::Key_Return);
+            if (picker->isVisible()) picker->reject();
+        });
+        QTest::keyClicks(view, "o");
+        QVERIFY(usedPicker);
+        QVERIFY(window.windowTitle().startsWith("b.pdf"));
     }
     void openHelpAndQuitCommands() {
         const QString path = directory_.filePath("with  spaces.pdf");
