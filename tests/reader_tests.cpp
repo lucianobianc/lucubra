@@ -340,10 +340,13 @@ private slots:
         QVERIFY(dock->isVisible());
         QVERIFY(dock->toggleViewAction()->isEnabled());
         auto *scroll = window.findChild<DocumentView *>();
+        QVERIFY(scroll->hasFocus());
         QTest::keyClick(scroll, Qt::Key_Tab);
         QVERIFY(!dock->isVisible());
+        QVERIFY(scroll->hasFocus());
         QTest::keyClick(scroll, Qt::Key_Tab);
         QVERIFY(dock->isVisible());
+        QVERIFY(scroll->hasFocus());
         auto *tree = window.findChild<QTreeWidget *>();
         QCOMPARE(tree->topLevelItemCount(), 2);
         auto *chapter = tree->topLevelItem(0);
@@ -802,6 +805,12 @@ private slots:
             command(window, "b");
             auto *dock = window.findChild<QDockWidget *>("bookmarksDock");
             QVERIFY(!dock->isVisible());
+            QTest::keyClick(view, Qt::Key_Tab, Qt::ControlModifier);
+            QVERIFY(dock->isVisible());
+            QVERIFY(view->hasFocus());
+            QTest::keyClick(view, Qt::Key_Tab, Qt::ControlModifier);
+            QVERIFY(dock->isHidden());
+            QVERIFY(view->hasFocus());
             QTest::keyClick(view, Qt::Key_Tab, Qt::ControlModifier);
             QVERIFY(dock->isVisible());
             QCOMPARE(window.dockWidgetArea(dock), Qt::RightDockWidgetArea);

@@ -782,9 +782,10 @@ void ReaderWindow::createBookmarksPanel()
 
 void ReaderWindow::togglePanel(QDockWidget *panel)
 {
+    auto *previousFocus = QApplication::focusWidget();
     const bool show = panel->isHidden();
     panel->setVisible(show);
-    if (show) panel->widget()->setFocus();
+    if (previousFocus && previousFocus->isVisible()) previousFocus->setFocus();
     else focusReader();
 }
 
@@ -1216,6 +1217,7 @@ void ReaderWindow::executeCommand()
             return;
         }
         command_->hide();
+        view_->setFocus();
         togglePanel(panel);
         return;
     }
