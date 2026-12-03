@@ -23,12 +23,25 @@ struct Bookmark {
     QString name;
 };
 
+inline bool operator==(const Annotation &a, const Annotation &b)
+{
+    return a.page == b.page && a.kind == b.kind && a.color == b.color &&
+        a.width == b.width && a.points == b.points && a.text == b.text;
+}
+
+inline bool operator==(const Bookmark &a, const Bookmark &b)
+{
+    return a.id == b.id && a.page == b.page && a.position == b.position && a.name == b.name;
+}
+
 class AnnotationStore {
 public:
     QVector<Annotation> items;
     QVector<Bookmark> bookmarks;
     int nextBookmarkId = 1;
     bool load(const QString &pdfPath, const QString &fingerprint, int pageCount, QString &error);
+    bool saveMerged(const QString &path, const QString &fingerprint, int pageCount,
+        const AnnotationStore &base, bool &changed, QString &error);
     bool save(const QString &pdfPath, const QString &fingerprint, QString &error) const;
 };
 

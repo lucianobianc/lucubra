@@ -1,5 +1,6 @@
 #include "annotations.h"
 #include <QFile>
+#include <QLockFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -127,5 +128,46 @@ bool AnnotationStore::save(const QString &path, const QString &fingerprint, QStr
         error = QStringLiteral("Could not save annotations: ") + file.errorString();
         return false;
     }
+    return true;
+}
+
+bool AnnotationStore::saveMerged(const QString &path, const QString &fingerprint, int pageCount,
+    const AnnotationStore &base, bool &changed, QString &error)
+{
+    QLockFile lock(path + ".lucubra.lock");
+    if (!lock.tryLock(250)) {
+        error = QStringLiteral("Could not lock the annotation file.");
+        return false;
+    }
+    AnnotationStore merged;
+    if (!merged.load(path, fingerprint, pageCount, error)) return false;
+    changed = QFile::exists(path + ".lucubra.json") && (merged.items != base.items ||
+        merged.bookmarks != base.bookmarks || merged.nextBookmarkId != base.nextBookmarkId);
+    if (!changed) return save(path, fingerprint, error);
+    // Replay local edits onto the latest committed snapshot under the writer lock.
+    auto additions = this->items;
+    for (const auto &old : base.items)
+        if (!additions.removeOne(old)) merged.items.removeOne(old);
+    merged.items += additions;
+    for (const auto &old : base.bookmarks) {
+        const auto sameId = [id = old.id](const Bookmark &m) { return m.id == id; };
+        const auto local = std::find_if(this->bookmarks.cbegin(), this->bookmarks.cend(), sameId);
+        if (local == this->bookmarks.cend()) merged.bookmarks.removeIf(sameId);
+        else if (local->name != old.name) {
+            auto remote = std::find_if(merged.bookmarks.begin(), merged.bookmarks.end(), sameId);
+            if (remote != merged.bookmarks.end()) remote->name = local->name;
+        }
+    }
+    for (auto mark : this->bookmarks) {
+        if (mark.id < base.nextBookmarkId) continue;
+        if (merged.nextBookmarkId == std::numeric_limits<int>::max()) {
+            error = QStringLiteral("No more bookmark numbers are available.");
+            return false;
+        }
+        mark.id = merged.nextBookmarkId++;
+        merged.bookmarks.append(mark);
+    }
+    if (!merged.save(path, fingerprint, error)) return false;
+    *this = std::move(merged);
     return true;
 }

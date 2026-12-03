@@ -20,7 +20,7 @@ bool Document::open(const QString &path, QString &error)
     candidate->setRenderHint(Poppler::Document::Antialiasing);
     candidate->setRenderHint(Poppler::Document::TextAntialiasing);
     pdf_ = std::move(candidate);
-    path_ = QFileInfo(path).absoluteFilePath();
+    path_ = QFileInfo(path).canonicalFilePath();
     fingerprint_ = QString::fromLatin1(hash.result().toHex());
     return true;
 }

@@ -7,6 +7,7 @@
 #include <QMainWindow>
 #include <QMap>
 #include <QTimer>
+#include <QFileSystemWatcher>
 
 class QCloseEvent;
 class QDockWidget;
@@ -81,6 +82,9 @@ private:
     Document document_;
     TabbedReaderWindow *tabs_ = nullptr;
     AnnotationStore annotations_;
+    AnnotationStore savedAnnotations_;
+    QFileSystemWatcher annotationWatcher_;
+    void refreshAnnotations();
     QVector<Chapter> chapters_;
     DocumentView *view_;
     QScrollArea *scroll_;
@@ -91,7 +95,7 @@ private:
     QDockWidget *bookmarksDock_;
     QListWidget *bookmarksList_;
     QTreeWidgetItem *activeOutlineItem_ = nullptr;
-    QMap<int, QPair<int, QTreeWidgetItem *>> outlineByPage_;
+    QMap<QPair<int, double>, QPair<int, QTreeWidgetItem *>> outlineByPage_;
     QMenu *annotationMenu_;
     QComboBox *themeSelector_;
     QComboBox *strokeSelector_;

@@ -379,6 +379,27 @@ private slots:
         QVERIFY(window.openDocument(path));
         QVERIFY(dock->isVisible());
     }
+    void outlineTracksPositionsWithinPage() {
+        const auto path = directory_.filePath("sections.pdf");
+        QVERIFY(writePdf(path, {
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 2400] /Resources << >> >>",
+            "<< /Type /Outlines /First 5 0 R /Last 6 0 R /Count 2 >>",
+            "<< /Title (First) /Parent 4 0 R /Dest [3 0 R /XYZ 0 2400 null] /Next 6 0 R >>",
+            "<< /Title (Second) /Parent 4 0 R /Dest [3 0 R /XYZ 0 1200 null] /Prev 5 0 R >>"
+        }));
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(path));
+        auto *view = window.findChild<DocumentView *>();
+        auto *tree = window.findChild<QTreeWidget *>();
+        QCOMPARE(tree->currentItem(), tree->topLevelItem(0));
+        view->verticalScrollBar()->setValue(view->pageCanvas(0)->y() + view->pageCanvas(0)->height() / 2 + 5);
+        QCOMPARE(tree->currentItem(), tree->topLevelItem(1));
+        view->verticalScrollBar()->setValue(0);
+        QCOMPARE(tree->currentItem(), tree->topLevelItem(0));
+    }
     void fullPageKeysAndPageAliases() {
         ReaderWindow window;
         activate(window);
@@ -1108,6 +1129,39 @@ private slots:
         QCOMPARE(bar->count(), 8);
         QCOMPARE(bar->tabToolTip(0), QString("tab-2.pdf"));
     }
+    void sharedAnnotationFile() {
+        const auto path = directory_.filePath("shared.pdf");
+        QVERIFY(QFile::copy(pdf_, path));
+        ReaderWindow first, second;
+        activate(first);
+        QVERIFY(first.openDocument(path));
+        activate(second);
+        QVERIFY(second.openDocument(path));
+        command(first, "b First");
+        auto *list = second.findChild<QListWidget *>("bookmarksList");
+        QTRY_COMPARE(list->count(), 1);
+        command(second, "b Second");
+        auto *other = first.findChild<QListWidget *>("bookmarksList");
+        QTRY_COMPARE(other->count(), 2);
+        command(first, "db 1");
+        QTRY_COMPARE(list->count(), 1);
+        QVERIFY(list->item(0)->text().contains("Second"));
+
+        // Commit an external change before the event loop delivers its notification.
+        Document doc;
+        QString error;
+        QVERIFY(doc.open(path, error));
+        AnnotationStore external;
+        QVERIFY(external.load(path, doc.fingerprint(), 3, error));
+        external.bookmarks.append({external.nextBookmarkId++, 0, {}, "External"});
+        QVERIFY(external.save(path, doc.fingerprint(), error));
+        auto *input = first.findChild<QLineEdit *>("pageCommand");
+        input->setText(":b Local");
+        QVERIFY(QMetaObject::invokeMethod(input, "returnPressed", Qt::DirectConnection));
+        QTRY_COMPARE(list->count(), 3);
+        QVERIFY(list->item(1)->text().contains("External"));
+        QVERIFY(list->item(2)->text().contains("Local"));
+    }
     void findModeSearchesAndWrapsThroughPdf() {
         const auto other = directory_.filePath("find-other-tab.pdf");
         QVERIFY(QFile::copy(pdf_, other));
@@ -1131,6 +1185,9 @@ private slots:
         QTRY_VERIFY(status->text().startsWith("Match 2 of 3"));
         QCOMPARE(reader->currentPage(), 1);
         QVERIFY(view->pageCanvas(1)->grab().toImage() != before);
+        QTest::keyClicks(view, ":");
+        QTest::keyClick(reader->findChild<QLineEdit *>("pageCommand"), Qt::Key_Escape);
+        QVERIFY(status->isVisible());
         QTest::keyClicks(view, "nn");
         QCOMPARE(reader->currentPage(), 0);
         QTest::keyClicks(view, "p");

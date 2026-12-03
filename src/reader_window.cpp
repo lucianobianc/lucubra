@@ -252,11 +252,11 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
     outlineDock_->toggleViewAction()->setEnabled(false);
     connect(outlineTree_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item) {
         const int destination = item->data(0, Qt::UserRole).toInt();
-        if (destination >= 0) showPage(destination);
+        if (destination >= 0) view_->goToBookmark(destination, {0, item->data(0, Qt::UserRole + 1).toDouble()});
     });
     connect(outlineTree_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item) {
         const int destination = item->data(0, Qt::UserRole).toInt();
-        if (destination >= 0) showPage(destination);
+        if (destination >= 0) view_->goToBookmark(destination, {0, item->data(0, Qt::UserRole + 1).toDouble()});
     });
     createBookmarksPanel();
     createActions();
@@ -312,6 +312,12 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
         statusBar()->showMessage(QStringLiteral("Could not render this page."), 5000);
     });
     connect(view_, &DocumentView::annotationToolsRequested, this, &ReaderWindow::showAnnotationTools);
+    connect(&annotationWatcher_, &QFileSystemWatcher::directoryChanged, this, [this] {
+        if (annotationWatcher_.files().isEmpty()) refreshAnnotations();
+    });
+    connect(&annotationWatcher_, &QFileSystemWatcher::fileChanged, this, &ReaderWindow::refreshAnnotations);
+    connect(view_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this] { highlightOutlinePage(page_); });
+    connect(view_->horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] { highlightOutlinePage(page_); });
     qApp->installEventFilter(this);
 }
 
@@ -755,6 +761,18 @@ bool ReaderWindow::loadDocument(const QString &path, bool reportOpenError)
     dirty_ = false;
     history_.clear();
     annotationsWritable_ = annotations_.load(document_.path(), document_.fingerprint(), document_.pageCount(), error);
+    // Older versions stored sidecars next to the path used to open a symlink.
+    const auto alias = QFileInfo(path).absoluteFilePath();
+    if (annotationsWritable_ && alias != document_.path() && !QFileInfo::exists(document_.path() + ".lucubra.json")
+        && annotations_.items.isEmpty() && annotations_.bookmarks.isEmpty() && annotations_.nextBookmarkId == 1) {
+        annotationsWritable_ = annotations_.load(alias, document_.fingerprint(), document_.pageCount(), error);
+    }
+    savedAnnotations_ = annotations_;
+    const auto watched = annotationWatcher_.directories() + annotationWatcher_.files();
+    if (!watched.isEmpty()) annotationWatcher_.removePaths(watched);
+    annotationWatcher_.addPath(QFileInfo(document_.path()).absolutePath());
+    if (QFileInfo::exists(document_.path() + ".lucubra.json"))
+        annotationWatcher_.addPath(document_.path() + ".lucubra.json");
     updateBookmarksList();
     for (auto *action : annotationActions_) action->setEnabled(annotationsWritable_);
     strokeSelector_->setEnabled(annotationsWritable_);
@@ -769,6 +787,29 @@ bool ReaderWindow::loadDocument(const QString &path, bool reportOpenError)
     showPage(0);
     rememberRecentFile(document_.path());
     return true;
+}
+
+void ReaderWindow::refreshAnnotations()
+{
+    const auto path = document_.path() + ".lucubra.json";
+    if (!QFileInfo(path).isFile()) return;
+    if (!annotationWatcher_.files().contains(path)) annotationWatcher_.addPath(path);
+    if (dirty_) return;
+    AnnotationStore latest;
+    QString error;
+    const bool writable = latest.load(document_.path(), document_.fingerprint(), document_.pageCount(), error);
+    if (!writable) statusBar()->showMessage(error);
+    if (writable == annotationsWritable_ && latest.items == annotations_.items &&
+        latest.bookmarks == annotations_.bookmarks && latest.nextBookmarkId == annotations_.nextBookmarkId) return;
+    annotationsWritable_ = writable;
+    for (auto *action : annotationActions_) action->setEnabled(writable);
+    strokeSelector_->setEnabled(writable);
+    if (!writable) return;
+    annotations_ = std::move(latest);
+    savedAnnotations_ = annotations_;
+    history_.clear();
+    view_->setAnnotations(annotations_.items);
+    updateBookmarksList();
 }
 
 void ReaderWindow::focusReader()
@@ -795,10 +836,13 @@ void ReaderWindow::populateOutline()
                 ? destination->pageNumber() - 1 : -1;
             if (page >= 0 && page < document_.pageCount()) {
                 item->setData(0, Qt::UserRole, page);
-                const auto previous = outlineByPage_.constFind(page);
+                const double top = destination->isChangeTop() ? std::clamp(destination->top(), 0.0, 1.0) : 0.0;
+                item->setData(0, Qt::UserRole + 1, top);
+                const auto key = qMakePair(page, top);
+                const auto previous = outlineByPage_.constFind(key);
                 // A subsection is more specific when it starts on the same page as its chapter.
                 if (previous == outlineByPage_.cend() || previous.value().first < depth)
-                    outlineByPage_.insert(page, {depth, item});
+                    outlineByPage_.insert(key, {depth, item});
             } else {
                 item->setData(0, Qt::UserRole, -1);
                 item->setFlags(item->flags() & ~Qt::ItemIsSelectable);
@@ -816,7 +860,7 @@ void ReaderWindow::populateOutline()
 void ReaderWindow::highlightOutlinePage(int page)
 {
     const auto &destinations = outlineByPage_;
-    const auto next = destinations.upperBound(page);
+    const auto next = destinations.upperBound({page, view_->bookmarkPosition(page).y() + 0.001});
     auto *item = next == destinations.cbegin() ? nullptr : std::prev(next).value().second;
     if (activeOutlineItem_ != item) {
         if (activeOutlineItem_) {
@@ -955,7 +999,7 @@ bool ReaderWindow::addBookmark(const QString &name)
     annotations_.bookmarks.append({id, page_, view_->bookmarkPosition(page_), name.trimmed()});
     updateBookmarksList();
     dirty_ = true;
-    if (saveAnnotations()) statusBar()->showMessage(QStringLiteral("Bookmark %1 saved.").arg(id), 3000);
+    if (saveAnnotations()) statusBar()->showMessage(QStringLiteral("Bookmark %1 saved.").arg(annotations_.bookmarks.last().id), 3000);
     return true;
 }
 
@@ -1039,12 +1083,20 @@ bool ReaderWindow::saveAnnotations(bool force)
         return false;
     }
     QString error;
-    const bool saved = annotations_.save(document_.path(), document_.fingerprint(), error);
+    bool changed = false;
+    const bool saved = annotations_.saveMerged(document_.path(), document_.fingerprint(),
+        document_.pageCount(), savedAnnotations_, changed, error);
+    if (saved && changed) {
+        history_.clear();
+        updateBookmarksList();
+        view_->setAnnotations(annotations_.items);
+    }
     if (saved) {
+        savedAnnotations_ = annotations_;
         dirty_ = false;
         statusBar()->clearMessage();
     } else {
-        statusBar()->showMessage(error + QStringLiteral(" — Press Ctrl+S or use :write to retry."));
+        statusBar()->showMessage(QStringLiteral("Could not save annotations. ") + error + QStringLiteral(" — Press Ctrl+S or use :write to retry."));
     }
     updateStatus();
     return saved;
@@ -1132,21 +1184,38 @@ void ReaderWindow::submitFind()
 
 void ReaderWindow::scanFindPage()
 {
-    // Yield to the event loop between pages so a search can be cancelled.
-    for (const auto &bounds : document_.findText(nextFindPage_, findInput_->text()))
-        findMatches_.append({nextFindPage_, bounds});
-    if (++nextFindPage_ < document_.pageCount()) {
+    const int count = document_.pageCount();
+    const int page = (findStartPage_ + nextFindPage_) % count;
+    const bool first = findMatches_.isEmpty();
+    for (const auto &bounds : document_.findText(page, findInput_->text()))
+        findMatches_.append({page, bounds});
+    ++nextFindPage_;
+    if (first && !findMatches_.isEmpty()) {
+        findMatch_ = 0;
+        if (page == findStartPage_) {
+            const double top = view_->bookmarkPosition(page).y();
+            const auto visible = std::find_if(findMatches_.cbegin(), findMatches_.cend(),
+                [top](const FindMatch &match) { return match.bounds.bottom() >= top; });
+            if (visible != findMatches_.cend()) findMatch_ = visible - findMatches_.cbegin();
+        }
+        showFindMatch();
+    }
+    if (nextFindPage_ < count) {
+        if (findMatch_ >= 0)
+            findStatus_->setText(QStringLiteral("Match %1 of %2 found so far · n/p · Esc")
+                .arg(findMatch_ + 1).arg(findMatches_.size()));
         findTimer_.start(0);
-        return;
-    }
-    if (findMatches_.isEmpty()) {
+    } else if (findMatches_.isEmpty()) {
         findStatus_->setText(QStringLiteral("No matches · / to search again · Esc to exit"));
-        return;
+    } else {
+        const auto split = std::find_if(findMatches_.begin(), findMatches_.end(),
+            [this](const FindMatch &match) { return match.page < findStartPage_; });
+        const auto offset = split - findMatches_.begin();
+        std::rotate(findMatches_.begin(), split, findMatches_.end());
+        findMatch_ = (findMatch_ + findMatches_.size() - offset) % findMatches_.size();
+        findStatus_->setText(QStringLiteral("Match %1 of %2 · n/p · Esc")
+            .arg(findMatch_ + 1).arg(findMatches_.size()));
     }
-    const auto first = std::lower_bound(findMatches_.cbegin(), findMatches_.cend(), findStartPage_,
-        [](const FindMatch &match, int page) { return match.page < page; });
-    findMatch_ = first == findMatches_.cend() ? 0 : first - findMatches_.cbegin();
-    showFindMatch();
 }
 
 void ReaderWindow::moveFindMatch(int direction)
@@ -1161,8 +1230,10 @@ void ReaderWindow::showFindMatch()
 {
     const auto &match = findMatches_[findMatch_];
     view_->revealSearchMatch(match.page, match.bounds);
-    findStatus_->setText(QStringLiteral("Match %1 of %2 · n/p · Esc")
-        .arg(findMatch_ + 1).arg(findMatches_.size()));
+    const auto label = nextFindPage_ < document_.pageCount()
+        ? QStringLiteral("Match %1 of %2 found so far · n/p · Esc")
+        : QStringLiteral("Match %1 of %2 · n/p · Esc");
+    findStatus_->setText(label.arg(findMatch_ + 1).arg(findMatches_.size()));
 }
 
 void ReaderWindow::stopFind()
@@ -1606,6 +1677,21 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     if (focusedPanel && (escape || closeWithX)) {
         if (closeWithX) focusedPanel->hide();
         view_->setFocus();
+        return true;
+    }
+    if (escape && command_->isVisible()) {
+        command_->hide();
+        updateStatus();
+        focusReader();
+        return true;
+    }
+    if (escape && findMode_) {
+        stopFind();
+        focusReader();
+        return true;
+    }
+    if (escape && !view_->selectedText().isEmpty()) {
+        view_->clearTextSelection();
         return true;
     }
     if (escape) {
