@@ -6,7 +6,6 @@
 #include <QElapsedTimer>
 #include <QMainWindow>
 #include <QMap>
-#include <QTimer>
 #include <QFileSystemWatcher>
 
 class QCloseEvent;
@@ -21,6 +20,7 @@ class QComboBox;
 class QTreeWidget;
 class QTreeWidgetItem;
 class TabbedReaderWindow;
+class ReaderSearch;
 
 class ReaderWindow : public QMainWindow {
     Q_OBJECT
@@ -37,6 +37,7 @@ private:
     bool loadDocument(const QString &path, bool reportOpenError = true);
     void focusReader();
     void createActions();
+    void showHelp();
     void createAnnotationTools();
     void createWelcomePage();
     void showAnnotationTools(QPoint globalPosition);
@@ -50,6 +51,7 @@ private:
     void showPage(int page, bool bottom = false);
     void scrollVertical(int amount);
     void setZoom(double zoom);
+    void createOutlinePanel();
     void populateOutline();
     void highlightOutlinePage(int page);
     void createBookmarksPanel();
@@ -64,6 +66,7 @@ private:
     void updateStatus();
     bool saveAnnotations(bool force = false);
     bool confirmUnsavedChanges();
+    void refreshAnnotations();
     void undo();
     void addAnnotation(const Annotation &mark);
     void eraseAnnotation(int index);
@@ -73,18 +76,11 @@ private:
     void showChapterList();
     bool moveChapter(bool forward);
     void commandError(const QString &message);
-    void beginFind();
-    void submitFind();
-    void scanFindPage();
-    void moveFindMatch(int direction);
-    void showFindMatch();
-    void stopFind();
     Document document_;
     TabbedReaderWindow *tabs_ = nullptr;
     AnnotationStore annotations_;
     AnnotationStore savedAnnotations_;
     QFileSystemWatcher annotationWatcher_;
-    void refreshAnnotations();
     QVector<Chapter> chapters_;
     DocumentView *view_;
     QScrollArea *scroll_;
@@ -107,18 +103,7 @@ private:
     QLineEdit *command_;
     qsizetype completionPrefixEnd_ = -1;
     QLabel *position_;
-    QLineEdit *findInput_;
-    QLabel *findStatus_;
-    QTimer findTimer_;
-    struct FindMatch {
-        int page;
-        QRectF bounds;
-    };
-    QVector<FindMatch> findMatches_;
-    qsizetype findMatch_ = -1;
-    int nextFindPage_ = 0;
-    int findStartPage_ = 0;
-    bool findMode_ = false;
+    ReaderSearch *search_;
     QAction *navigateAction_;
     QAction *recentsAction_;
     QAction *twoPageAction_;
