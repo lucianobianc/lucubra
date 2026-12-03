@@ -334,8 +334,9 @@ Use <code>:zoom 150%</code> or <code>:z 150</code> to set a percentage.</li>
 </ul>
 <h2>Bookmarks</h2>
 <ul>
-<li>Use <b>Add bookmark…</b> in the toolbox or <code>:b [name]</code> / <code>:bookmark [name]</code> to save
-the current position. The name is optional.</li>
+<li>Press <b>b</b> or choose <b>Add bookmark…</b> in the toolbox to name a bookmark.
+Press <b>Enter</b> to save or <b>Esc</b> to cancel. The title is optional.
+Use <code>:b [name]</code> or <code>:bookmark [name]</code> to save directly.</li>
 <li>Click <b>Bookmarks</b> in the toolbox, press <b>Ctrl+Tab</b>, or use <code>:bookmarks</code> to toggle the panel.
 Double-click a bookmark or press <b>Enter</b> to jump to its position.
 Use <b>Ctrl+1–9</b> or <b>Ctrl+0</b> for bookmark 10. Use <code>:gb 3</code> / <code>:gbookmark 3</code>
@@ -475,15 +476,7 @@ void ReaderWindow::createAnnotationTools()
     auto *add = new QAction(QStringLiteral("Add bookmark…"), this);
     addButton(add, ReaderIcon::AddBookmark, 3, 1);
     annotationActions_.append(add);
-    connect(add, &QAction::triggered, this, [this] {
-        annotationMenu_->hide();
-        bool accepted = false;
-        const auto name = QInputDialog::getText(this, QStringLiteral("Add bookmark"),
-            QStringLiteral("Name (optional)"), QLineEdit::Normal, {}, &accepted);
-        if (accepted && !addBookmark(name))
-            statusBar()->showMessage(QStringLiteral("No more bookmark numbers are available."), 4000);
-        focusReader();
-    });
+    connect(add, &QAction::triggered, this, &ReaderWindow::promptBookmark);
     auto *find = new QAction(QStringLiteral("Find text… [/]"), this);
     addButton(find, ReaderIcon::Find, 3, 2);
     connect(find, &QAction::triggered, this, [this] {
@@ -874,6 +867,31 @@ void ReaderWindow::editBookmark(int id, bool remove)
     updateBookmarksList();
     dirty_ = true;
     saveAnnotations();
+}
+
+void ReaderWindow::promptBookmark()
+{
+    if (document_.pageCount() == 0) return;
+    if (!annotationsWritable_) {
+        statusBar()->showMessage(QStringLiteral("The bookmark file is protected."), 4000);
+        return;
+    }
+    annotationMenu_->hide();
+    QDialog dialog(this);
+    dialog.setObjectName("addBookmarkDialog");
+    dialog.setWindowTitle(QStringLiteral("Add bookmark"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *title = new QLineEdit(&dialog);
+    title->setObjectName("bookmarkTitle");
+    title->setMinimumWidth(320);
+    title->setAccessibleName(QStringLiteral("Bookmark title"));
+    title->setPlaceholderText(QStringLiteral("Title (optional)"));
+    layout->addWidget(title);
+    connect(title, &QLineEdit::returnPressed, &dialog, &QDialog::accept);
+    title->setFocus();
+    if (dialog.exec() == QDialog::Accepted && !addBookmark(title->text()))
+        statusBar()->showMessage(QStringLiteral("No more bookmark numbers are available."), 4000);
+    focusReader();
 }
 
 bool ReaderWindow::addBookmark(const QString &name)
@@ -1621,6 +1639,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     else if (uppercase(Qt::Key_R, "R")) view_->rotatePages(-1);
     else if (text == "r") view_->rotatePages(1);
     else if (text == "a") showAnnotationTools(scroll_->viewport()->mapToGlobal(scroll_->viewport()->rect().center()));
+    else if (text == "b") { if (!key->isAutoRepeat()) promptBookmark(); }
     else if (text == "t") applyTheme((readingTheme_ + 1) % 4);
     else if (key->key() == Qt::Key_Tab) {
         if (document_.pageCount() == 0) return false;

@@ -830,9 +830,11 @@ private slots:
         };
         command(window, "2");
         QVERIFY(click("Add bookmark…", [] {
-            if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
-                dialog->setTextValue("Review");
-                dialog->accept();
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                auto *title = dialog->findChild<QLineEdit *>("bookmarkTitle");
+                if (!title) { dialog->reject(); return; }
+                QTest::keyClicks(title, "Review");
+                QTest::keyClick(title, Qt::Key_Return);
             }
         }));
         QCOMPARE(list->count(), 1);
@@ -850,6 +852,27 @@ private slots:
         QCOMPARE(view->rotation(), 1);
         QVERIFY(click("Rotate counterclockwise [R]"));
         QCOMPARE(view->rotation(), 0);
+        window.activateWindow();
+        QApplication::processEvents();
+        QTimer::singleShot(0, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                auto *title = dialog->findChild<QLineEdit *>("bookmarkTitle");
+                if (!title) { dialog->reject(); return; }
+                QTest::keyClicks(title, "texto x");
+                QTest::keyClick(title, Qt::Key_Return);
+            }
+        });
+        QTest::keyClicks(view, "b");
+        QCOMPARE(list->count(), 2);
+        QCOMPARE(list->item(1)->text(), QString("2: texto x (Page 2)"));
+        window.activateWindow();
+        QApplication::processEvents();
+        QTimer::singleShot(0, [] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+                QTest::keyClick(dialog, Qt::Key_Escape);
+        });
+        QTest::keyClicks(view, "b");
+        QCOMPARE(list->count(), 2);
     }
     void bookmarksKeepTheirNumbersAndPositions() {
         const auto path = directory_.filePath("bookmarks.pdf");
