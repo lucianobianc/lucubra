@@ -478,6 +478,44 @@ private slots:
         QVERIFY(input->isVisible());
         QCOMPARE(window.currentPage(), 1);
     }
+    void commandErrorsDistinguishUnknownCommandsAndPageNumbers() {
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        const auto errorShown = [&window](const QString &text) {
+            for (auto *label : window.findChildren<QLabel *>())
+                if (label->text().startsWith(text)) return true;
+            return false;
+        };
+        command(window, "zoon 150");
+        QVERIFY(errorShown("Unknown command 'zoon'"));
+        auto *input = window.findChild<QLineEdit *>("pageCommand");
+        QVERIFY(input->hasFocus());
+        QCOMPARE(input->selectedText(), QString(":zoon 150"));
+        for (const auto &invalid : {"999", "9999999999999999999999999999", "#abc", "page abc", "p"}) {
+            command(window, invalid);
+            QVERIFY(errorShown("Invalid page."));
+            QVERIFY(input->isVisible());
+            QCOMPARE(window.currentPage(), 0);
+        }
+        command(window, "");
+        QVERIFY(errorShown("Enter a command or page number."));
+        command(window, "2");
+        QCOMPARE(window.currentPage(), 1);
+        QVERIFY(!input->isVisible());
+        ReaderWindow empty;
+        activate(empty);
+        command(empty, "zoon 150");
+        bool unknown = false;
+        for (auto *label : empty.findChildren<QLabel *>())
+            if (label->text().startsWith("Unknown command 'zoon'")) unknown = true;
+        QVERIFY(unknown);
+        command(empty, "page 2");
+        bool needsPdf = false;
+        for (auto *label : empty.findChildren<QLabel *>())
+            if (label->text() == "Open a PDF first.") needsPdf = true;
+        QVERIFY(needsPdf);
+    }
     void chapterNavigationAndCommands() {
         const QString path = directory_.filePath("chapters.pdf");
         const QList<QByteArray> objects = {
@@ -542,12 +580,14 @@ private slots:
             int rowCount = -1;
             int selectedRow = -1;
             bool entered = false;
+            bool buttonless = false;
             command(window, alias, [&] {
                 auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
                 if (!dialog) return;
                 auto *list = dialog->findChild<QListWidget *>("chapterList");
                 if (!list) { dialog->reject(); return; }
                 sawDialog = true;
+                buttonless = dialog->findChildren<QAbstractButton *>().isEmpty();
                 rowCount = list->count();
                 selectedRow = list->currentRow();
                 QTest::keyClicks(list, "jk");
@@ -559,6 +599,7 @@ private slots:
                 if (!entered) dialog->reject();
             });
             QVERIFY(sawDialog);
+            QVERIFY(buttonless);
             QCOMPARE(rowCount, 4);
             QCOMPARE(selectedRow, 1);
             QVERIFY(entered);

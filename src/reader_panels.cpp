@@ -3,7 +3,6 @@
 #include <QAction>
 #include <QApplication>
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QInputDialog>
 #include <QLabel>
@@ -288,10 +287,6 @@ void ReaderWindow::showChapterList()
     layout->addWidget(status);
     connect(list, &QListWidget::currentItemChanged, status, &QWidget::hide);
     addPickerIndex(dialog, layout, list, status, QStringLiteral("chapterIndex"));
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Open | QDialogButtonBox::Cancel, &dialog);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(list, &QListWidget::itemActivated, &dialog, &QDialog::accept);
     list->setFocus();
     if (dialog.exec() == QDialog::Accepted && list->currentRow() >= 0)

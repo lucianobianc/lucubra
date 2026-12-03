@@ -313,7 +313,21 @@ void ReaderWindow::executeCommand()
         showPage(chapters_[chapter - 1].page);
         return;
     }
-    if (name == "p" || name == "page") value = argument;
+    if (value.isEmpty()) {
+        commandError(QStringLiteral("Enter a command or page number. Use :help for help."));
+        return;
+    }
+    const bool pageCommand = name == "p" || name == "page";
+    static const QRegularExpression numericInput(QStringLiteral(R"(^[+-]?[0-9])"));
+    if (!pageCommand && !value.startsWith('#') && !numericInput.match(value).hasMatch()) {
+        commandError(QStringLiteral("Unknown command '%1'. Use :help for help.").arg(name));
+        return;
+    }
+    if (document_.pageCount() == 0) {
+        commandError(QStringLiteral("Open a PDF first."));
+        return;
+    }
+    if (pageCommand) value = argument;
     if (value.startsWith('#')) value.remove(0, 1);
     bool valid;
     const int page = value.toInt(&valid);
