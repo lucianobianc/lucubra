@@ -300,8 +300,6 @@ Press <b>Tab</b> after the command and a space to complete a file or folder.</li
 <b>Enter</b> to open, <b>1–9</b> for direct access, or <code>:1</code> through <code>:15</code> followed by Enter.
 These shortcuts also work on the start screen.</li>
 <li>Use <code>:restore</code> or <b>Restore last session</b> on the start screen to reopen the last session.</li>
-<li>Use <code>:b [name]</code> to bookmark a position, <code>:gb 3</code> to jump,
-<code>:rb 3</code> to rename, or <code>:db 3</code> to delete. <b>Ctrl+Tab</b> toggles the bookmarks panel.</li>
 <li>Each PDF opens in a tab. Use <b>Alt+1–9</b>, <b>Alt+0</b> for tab 10, or <code>:tab 12</code>
 to switch. <b>Shift+Tab</b> hides or shows the tab bar. Press <b>x</b> or use
 <code>:tabclose</code> to close the active tab, or use <code>:tabclose 3</code> to close tab 3.</li>
@@ -316,11 +314,12 @@ to switch. <b>Shift+Tab</b> hides or shows the tab bar. Press <b>x</b> or use
 <li><b>Tab</b> toggles the outline while reading. <b>H / L</b> go to the previous or next chapter start.
 <code>:chapter</code> lists chapters. Add <code>3</code>, <code>next</code>, or <code>prev</code> to jump.
 <code>:c</code> is shorthand for <code>:chapter</code>.</li>
-<li><code>:outline</code> and <code>:bookmarks</code> toggle the side panels. Use <b>j / k</b> to move in lists,
+<li><code>:outline</code> and <code>:bookmarks</code> toggle the side panels without moving focus away from the PDF.
+Use <b>j / k</b> to move in focused lists,
 <b>h / l</b> to collapse or expand the outline, and <b>hjkl</b> to move between toolbox controls.
 Press <b>Enter</b> to activate and <b>x</b> to close a popup.</li>
 <li>In navigation mode, drag across text on a page to select it. Press <b>Ctrl+C</b> to copy.</li>
-<li>Press <b>/</b> and type a phrase, then press <b>Enter</b> to search the PDF.
+<li>Press <b>/</b> or choose <b>Find text…</b> in the toolbox. Type a phrase and press <b>Enter</b> to search.
 In find mode, <b>n / p</b> move to the next or previous match and <b>Esc</b> exits.</li>
 </ul>
 <h2>Change the view</h2>
@@ -328,17 +327,30 @@ In find mode, <b>n / p</b> move to the next or previous match and <b>Esc</b> exi
 <li><b>+ / −</b> or <b>Ctrl + mouse wheel</b> zooms in or out.</li>
 <li><b>1 / 2</b> or <code>:single</code> / <code>:double</code> switches between one and two pages.</li>
 <li><b>r / R</b> or <code>:rotate right</code> / <code>:rotate left</code> rotates 90° clockwise or counterclockwise.
-<code>:rotate</code> also rotates clockwise.</li>
+<code>:rotate</code> also rotates clockwise. Both directions are available in the toolbox.</li>
 <li><b>t</b> cycles reading modes. Use <code>:theme light</code>, <code>:theme dark</code>,
 <code>:theme sepia</code>, or <code>:theme burgundy</code> to choose a mode. <code>:t</code> works too.</li>
+</ul>
+<h2>Bookmarks</h2>
+<ul>
+<li>Use <b>Add bookmark…</b> in the toolbox or <code>:b [name]</code> / <code>:bookmark [name]</code> to save
+the current position. The name is optional.</li>
+<li>Click <b>Bookmarks</b> in the toolbox, press <b>Ctrl+Tab</b>, or use <code>:bookmarks</code> to toggle the panel.
+Double-click a bookmark or press <b>Enter</b> to jump to its position.
+Use <code>:gb 3</code> / <code>:gbookmark 3</code> to jump directly, or <code>:gb</code> to focus the list.</li>
+<li>Right-click a bookmark to rename or delete it. The commands are
+<code>:rb 3</code> / <code>:rbookmark 3</code> and <code>:db 3</code> / <code>:dbookmark 3</code>.
+Bookmark numbers are preserved when you delete another bookmark.</li>
 </ul>
 <h2>Annotate</h2>
 <ul>
 <li><b>Right-click</b> or press <b>a</b> for the toolbox. Hover over an icon for its name.
 <b>Esc</b> returns to navigation.</li>
-<li>Drag for a highlight, freehand stroke, or text box. Click or drag with the eraser.
+<li>Select PDF text and click <b>Highlight</b> to mark the selection. With no selection, drag with
+<b>Highlight</b> to mark a rectangle. Drag with <b>Draw</b> or <b>Text</b> to add a stroke or text box.
+Click or drag with the eraser.
 <b>Ctrl+Z</b> undoes the last annotation change.</li>
-<li>Annotations are stored alongside the PDF in <code>&lt;PDF&gt;.lucubra.json</code>.
+<li>Annotations and bookmarks are stored alongside the PDF in <code>&lt;PDF&gt;.lucubra.json</code>.
 Use <b>Ctrl+S</b>, <code>:save</code>, or <code>:write</code> to save and <code>:wq</code> to save and quit.
 <code>:s</code> and <code>:w</code> also save.</li>
 </ul>)"));
@@ -451,6 +463,42 @@ void ReaderWindow::createAnnotationTools()
     addButton(outline, ReaderIcon::Outline, 0, 1);
     addButton(twoPageAction_, ReaderIcon::TwoPages, 0, 2);
     addButton(helpAction_, ReaderIcon::Help, 0, 4);
+    auto *bookmarks = new QAction(QStringLiteral("Bookmarks [Ctrl+Tab]"), this);
+    addButton(bookmarks, ReaderIcon::Bookmarks, 3, 0);
+    connect(bookmarks, &QAction::triggered, this, [this] {
+        annotationMenu_->hide();
+        togglePanel(bookmarksDock_);
+        focusReader();
+    });
+    auto *add = new QAction(QStringLiteral("Add bookmark…"), this);
+    addButton(add, ReaderIcon::AddBookmark, 3, 1);
+    annotationActions_.append(add);
+    connect(add, &QAction::triggered, this, [this] {
+        annotationMenu_->hide();
+        bool accepted = false;
+        const auto name = QInputDialog::getText(this, QStringLiteral("Add bookmark"),
+            QStringLiteral("Name (optional)"), QLineEdit::Normal, {}, &accepted);
+        if (accepted && !addBookmark(name))
+            statusBar()->showMessage(QStringLiteral("No more bookmark numbers are available."), 4000);
+        focusReader();
+    });
+    auto *find = new QAction(QStringLiteral("Find text… [/]"), this);
+    addButton(find, ReaderIcon::Find, 3, 2);
+    connect(find, &QAction::triggered, this, [this] {
+        annotationMenu_->hide();
+        beginFind();
+    });
+    const auto addRotation = [this, addButton](const QString &title, ReaderIcon icon, int column, int turns) {
+        auto *action = new QAction(title, this);
+        addButton(action, icon, 3, column);
+        connect(action, &QAction::triggered, this, [this, turns] {
+            annotationMenu_->hide();
+            view_->rotatePages(turns);
+            focusReader();
+        });
+    };
+    addRotation(QStringLiteral("Rotate clockwise [r]"), ReaderIcon::RotateRight, 3, 1);
+    addRotation(QStringLiteral("Rotate counterclockwise [R]"), ReaderIcon::RotateLeft, 4, -1);
     auto *contents = new QWidgetAction(annotationMenu_);
     contents->setDefaultWidget(body);
     annotationMenu_->addAction(contents);
@@ -835,6 +883,17 @@ void ReaderWindow::editBookmark(int id, bool remove)
     saveAnnotations();
 }
 
+bool ReaderWindow::addBookmark(const QString &name)
+{
+    if (annotations_.nextBookmarkId == std::numeric_limits<int>::max()) return false;
+    const int id = annotations_.nextBookmarkId++;
+    annotations_.bookmarks.append({id, page_, view_->bookmarkPosition(page_), name.trimmed()});
+    updateBookmarksList();
+    dirty_ = true;
+    if (saveAnnotations()) statusBar()->showMessage(QStringLiteral("Bookmark %1 saved.").arg(id), 3000);
+    return true;
+}
+
 bool ReaderWindow::executeBookmarkCommand(const QString &name, const QString &argument)
 {
     const bool create = name == "b" || name == "bookmark";
@@ -847,16 +906,11 @@ bool ReaderWindow::executeBookmarkCommand(const QString &name, const QString &ar
     } else if (!jump && !annotationsWritable_) {
         commandError(QStringLiteral("The bookmark file is protected."));
     } else if (create) {
-        if (annotations_.nextBookmarkId == std::numeric_limits<int>::max()) {
+        if (!addBookmark(argument)) {
             commandError(QStringLiteral("No more bookmark numbers are available."));
             return true;
         }
         command_->hide();
-        const int id = annotations_.nextBookmarkId++;
-        annotations_.bookmarks.append({id, page_, view_->bookmarkPosition(page_), argument});
-        updateBookmarksList();
-        dirty_ = true;
-        if (saveAnnotations()) statusBar()->showMessage(QStringLiteral("Bookmark %1 saved.").arg(id), 3000);
         view_->setFocus();
     } else if (jump && argument.isEmpty()) {
         command_->hide();

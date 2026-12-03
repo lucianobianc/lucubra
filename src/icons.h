@@ -4,7 +4,8 @@
 
 enum class ReaderIcon {
     Navigate, Highlight, Draw, Text, Eraser, Color, Undo, Save, Outline, Help,
-    Light, Dark, Sepia, Burgundy, ThinStroke, MediumStroke, ThickStroke, Recents, TwoPages
+    Light, Dark, Sepia, Burgundy, ThinStroke, MediumStroke, ThickStroke, Recents, TwoPages,
+    Bookmarks, AddBookmark, Find, RotateRight, RotateLeft
 };
 
 // Original vector artwork, distributed under the project's GPL v2 license.

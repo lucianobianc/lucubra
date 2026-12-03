@@ -56,6 +56,7 @@ private:
     void togglePanel(QDockWidget *panel);
     void jumpToBookmark(int id);
     void editBookmark(int id, bool remove);
+    bool addBookmark(const QString &name);
     Bookmark *bookmarkById(int id);
     bool executeBookmarkCommand(const QString &name, const QString &argument);
     void updateStatus();

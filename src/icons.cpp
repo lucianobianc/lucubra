@@ -69,6 +69,27 @@ void drawIcon(QPainter &painter, ReaderIcon icon, QColor foreground)
         painter.drawRect(QRectF(3, 5, 9, 14));
         painter.drawRect(QRectF(12, 5, 9, 14));
         break;
+    case ReaderIcon::Bookmarks:
+        painter.drawPolygon(QPolygonF{{6, 3}, {18, 3}, {18, 21}, {12, 17}, {6, 21}});
+        break;
+    case ReaderIcon::AddBookmark:
+        painter.drawPolygon(QPolygonF{{3, 3}, {12, 3}, {12, 21}, {7.5, 17}, {3, 21}});
+        painter.drawLine(15, 11, 22, 11);
+        painter.drawLine(18.5, 7.5, 18.5, 14.5);
+        break;
+    case ReaderIcon::Find:
+        painter.drawEllipse(QRectF(3, 3, 12, 12));
+        painter.drawLine(13.5, 13.5, 21, 21);
+        break;
+    case ReaderIcon::RotateRight:
+    case ReaderIcon::RotateLeft:
+        if (icon == ReaderIcon::RotateLeft) {
+            painter.translate(24, 0);
+            painter.scale(-1, 1);
+        }
+        painter.drawArc(QRectF(4, 4, 16, 16), -70 * 16, -240 * 16);
+        painter.drawPolyline(QPolygonF{{15, 8}, {17.1, 5.9}, {17.1, 2.5}});
+        break;
     case ReaderIcon::Help:
         painter.drawEllipse(QRectF(3, 3, 18, 18));
         painter.drawArc(QRectF(9, 6, 6, 7), 0, 180 * 16);

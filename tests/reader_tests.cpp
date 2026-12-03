@@ -789,6 +789,53 @@ private slots:
         command(*other, "tabclose");
         QCOMPARE(window.palette().color(QPalette::Window), systemBackground);
     }
+    void toolboxExposesBookmarkAndReadingActions() {
+        const auto path = directory_.filePath("toolbox-bookmarks.pdf");
+        QVERIFY(QFile::copy(pdf_, path));
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(path));
+        auto *view = window.findChild<DocumentView *>();
+        auto *menu = window.findChild<QMenu *>("annotationMenu");
+        auto *list = window.findChild<QListWidget *>("bookmarksList");
+        const auto click = [&window, view, menu](const QString &name, std::function<void()> dialogAction = {}) {
+            window.activateWindow();
+            QApplication::processEvents();
+            QTest::keyClicks(view, "a");
+            if (!menu->isVisible()) return false;
+            for (auto *button : menu->findChildren<QToolButton *>()) {
+                if (button->defaultAction()->text() != name) continue;
+                if (dialogAction) QTimer::singleShot(0, std::move(dialogAction));
+                QTest::mouseClick(button, Qt::LeftButton);
+                window.activateWindow();
+                QApplication::processEvents();
+                return true;
+            }
+            return false;
+        };
+        command(window, "2");
+        QVERIFY(click("Add bookmark…", [] {
+            if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
+                dialog->setTextValue("Review");
+                dialog->accept();
+            }
+        }));
+        QCOMPARE(list->count(), 1);
+        QCOMPARE(list->item(0)->text(), QString("1: Review (Page 2)"));
+        QVERIFY(click("Bookmarks [Ctrl+Tab]"));
+        QVERIFY(list->isVisible());
+        QVERIFY(view->hasFocus());
+        QVERIFY(click("Bookmarks [Ctrl+Tab]"));
+        QVERIFY(!list->isVisible());
+        QVERIFY(click("Find text… [/]"));
+        auto *find = window.findChild<QLineEdit *>("findInput");
+        QVERIFY(find->hasFocus());
+        QTest::keyClick(find, Qt::Key_Escape);
+        QVERIFY(click("Rotate clockwise [r]"));
+        QCOMPARE(view->rotation(), 1);
+        QVERIFY(click("Rotate counterclockwise [R]"));
+        QCOMPARE(view->rotation(), 0);
+    }
     void bookmarksKeepTheirNumbersAndPositions() {
         const auto path = directory_.filePath("bookmarks.pdf");
         QVERIFY(QFile::copy(pdf_, path));
@@ -1501,7 +1548,8 @@ private slots:
                 auto *guide = dialog ? dialog->findChild<QTextBrowser *>() : nullptr;
                 const auto text = guide ? guide->toPlainText() : QString{};
                 sawHelp = text.contains(":open") && text.contains(":recents") &&
-                    text.contains(":15") && text.contains("Tab") && text.contains(":rotate left");
+                    text.contains(":15") && text.contains("Tab") && text.contains(":rotate left") &&
+                    text.contains(":rbookmark 3") && text.contains("Highlight to mark the selection");
                 if (auto *active = qobject_cast<QDialog *>(QApplication::activeModalWidget())) active->accept();
             });
             QVERIFY(sawHelp);
