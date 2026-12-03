@@ -128,6 +128,7 @@ private:
     bool annotationsWritable_ = true;
     bool dirty_ = false;
     QElapsedTimer pendingG_;
+    bool pendingQuote_ = false;
     struct AnnotationEdit {
         Annotation mark;
         int index;

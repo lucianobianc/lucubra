@@ -1009,6 +1009,74 @@ private slots:
         QCOMPARE(reader->currentPage(), 2);
         QSettings().remove("lastSession");
     }
+    void quotesToggleJumpPositionPerTab() {
+        const auto path = directory_.filePath("jump-other.pdf");
+        QVERIFY(QFile::copy(pdf_, path));
+        TabbedReaderWindow window;
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+        QVERIFY(window.openDocument(pdf_));
+        auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+        auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        auto *view = reader->findChild<DocumentView *>();
+        const auto position = [](DocumentView *v) {
+            return QPoint(v->horizontalScrollBar()->value(), v->verticalScrollBar()->value());
+        };
+        const auto start = position(view);
+        QTest::keyClicks(view, "''");
+        QCOMPARE(position(view), start);
+        command(*reader, "zoom 200");
+        view->horizontalScrollBar()->setValue(120);
+        view->verticalScrollBar()->setValue(270);
+        const auto origin = position(view);
+        command(*reader, "3");
+        QTest::keyClicks(view, "j");
+        const auto destination = position(view);
+        QTest::keyClicks(view, "''");
+        QCOMPARE(position(view), origin);
+        QTest::keyClicks(view, "''");
+        QCOMPARE(position(view), destination);
+        // Typing quotes into the command field must leave the PDF position alone.
+        QTest::keyClicks(view, ":");
+        auto *input = reader->findChild<QLineEdit *>("pageCommand");
+        QTest::keyClicks(input, "''");
+        QCOMPARE(input->text(), QString(":''"));
+        QCOMPARE(position(view), destination);
+        QTest::keyClick(input, Qt::Key_Escape);
+        QTest::keyClicks(view, "''");
+        QCOMPARE(position(view), origin);
+        QVERIFY(window.openDocument(path));
+        auto *other = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        auto *otherView = other->findChild<DocumentView *>();
+        const auto otherStart = position(otherView);
+        command(*other, "2");
+        const auto otherEnd = position(otherView);
+        QTest::keyClicks(otherView, "''");
+        QCOMPARE(position(otherView), otherStart);
+        QTest::keyClick(otherView, Qt::Key_1, Qt::AltModifier);
+        QTest::keyClicks(view, "''");
+        QCOMPARE(position(view), destination);
+        QTest::keyClick(view, Qt::Key_2, Qt::AltModifier);
+        QTest::keyClicks(otherView, "''");
+        QCOMPARE(position(otherView), otherEnd);
+        // Bookmarks on the same page still record the precise origin.
+        command(*other, "b Here");
+        otherView->verticalScrollBar()->setValue(otherEnd.y() + 140);
+        const auto withinPage = position(otherView);
+        command(*other, "gb 1");
+        QTest::keyClicks(otherView, "''");
+        QCOMPARE(position(otherView), withinPage);
+        // A search result participates in the same toggle.
+        QTest::keyClicks(otherView, "/");
+        auto *find = other->findChild<QLineEdit *>("findInput");
+        QTest::keyClicks(find, "Readable");
+        QTest::keyClick(find, Qt::Key_Return);
+        auto *status = other->findChild<QLabel *>("findStatus");
+        QTRY_VERIFY(status->text().startsWith("Match"));
+        QTest::keyClicks(otherView, "''");
+        QCOMPARE(position(otherView), withinPage);
+    }
     void reopenClosedTabsWithReadingState() {
         const auto first = directory_.filePath("reopen-first.pdf");
         const auto second = directory_.filePath("reopen-second.pdf");

@@ -71,6 +71,7 @@ void DocumentView::setDocument(const Document *document)
     layoutPages();
     positioning_ = false;
     if (!pages_.isEmpty()) goToPage(0);
+    previousJump_.reset();
 }
 
 void DocumentView::layoutPages()
@@ -121,6 +122,7 @@ void DocumentView::goToPage(int page, bool bottom)
 {
     auto *canvas = pageCanvas(page);
     if (!canvas) return;
+    const auto origin = readingPosition();
     positioning_ = true;
     int top = canvas->y();
     if (bottom)
@@ -131,6 +133,7 @@ void DocumentView::goToPage(int page, bool bottom)
     positioning_ = false;
     setCurrentPage(page);
     updateVisiblePages();
+    rememberJump(origin);
     setFocus();
 }
 
@@ -160,12 +163,36 @@ QPointF DocumentView::bookmarkPosition(int page) const
     return canvas ? canvas->normalized(scroll - canvas->pos()) : QPointF{};
 }
 
+DocumentView::ReadingPosition DocumentView::readingPosition() const
+{
+    const auto *canvas = pageCanvas(currentPage_);
+    const QPoint scroll(horizontalScrollBar()->value(), verticalScrollBar()->value());
+    // Keep offsets outside the page too, including the margin above a page.
+    return {currentPage_, canvas ? canvas->normalized(scroll - canvas->pos(), false) : QPointF{}};
+}
+
+void DocumentView::rememberJump(const ReadingPosition &origin)
+{
+    if (origin.page < 0) return;
+    const auto current = readingPosition();
+    if (origin.page != current.page || origin.offset != current.offset) previousJump_ = origin;
+}
+
+void DocumentView::toggleJumpPosition()
+{
+    if (!previousJump_) return;
+    const auto target = *previousJump_;
+    goToBookmark(target.page, target.offset);
+}
+
 void DocumentView::goToBookmark(int page, QPointF position)
 {
     const auto *canvas = pageCanvas(page);
     if (!canvas) return;
+    const auto origin = readingPosition();
     const auto pixel = canvas->mapPageRect(QRectF(position, QSizeF(0, 0))).topLeft().toPoint();
     restorePosition(page, canvas->pos() + pixel);
+    rememberJump(origin);
     setFocus();
 }
 
@@ -332,6 +359,7 @@ void DocumentView::revealSearchMatch(int page, QRectF bounds)
 {
     auto *canvas = pageCanvas(page);
     if (!canvas) return;
+    const auto origin = readingPosition();
     clearSearchHighlight();
     searchHighlightPage_ = canvas;
     canvas->setSearchHighlight(bounds);
@@ -342,6 +370,7 @@ void DocumentView::revealSearchMatch(int page, QRectF bounds)
     positioning_ = false;
     setCurrentPage(page);
     updateVisiblePages();
+    rememberJump(origin);
 }
 
 void DocumentView::clearSearchHighlight()

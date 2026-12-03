@@ -231,9 +231,10 @@ QTransform PageCanvas::pageTransform() const
     return rotation * QTransform::fromTranslate(-bounds.x(), -bounds.y());
 }
 
-QPointF PageCanvas::normalized(const QPointF &point) const
+QPointF PageCanvas::normalized(const QPointF &point, bool clampToPage) const
 {
     const QPointF pagePoint = pageTransform().inverted().map(point);
+    if (!clampToPage) return {pagePoint.x() / pageSize_.width(), pagePoint.y() / pageSize_.height()};
     return {std::clamp(pagePoint.x() / pageSize_.width(), 0.0, 1.0),
         std::clamp(pagePoint.y() / pageSize_.height(), 0.0, 1.0)};
 }

@@ -367,6 +367,7 @@ to switch. <b>Shift+Tab</b> or <code>:tabs</code> hides or shows the tab bar. Pr
 <ul>
 <li><b>h j k l</b> scroll left, down, up, and right. <b>d / u</b> scroll half a screen.</li>
 <li><b>J / K</b> go to the next or previous page. <b>gg / G</b> go to the first page or the end.
+<b>''</b> swaps the current position with the position before the last jump, including the offset within the page.
 <code>:12</code>, <code>:#12</code>, <code>:p 12</code>, or <code>:page 12</code> go to page 12.</li>
 <li><b>Tab</b> toggles the outline while reading. <b>H / L</b> go to the previous or next chapter start.
 <code>:chapter</code> lists chapters. Add <code>3</code>, <code>next</code>, or <code>prev</code> to jump.
@@ -815,6 +816,7 @@ void ReaderWindow::refreshAnnotations()
 void ReaderWindow::focusReader()
 {
     pendingG_.invalidate();
+    pendingQuote_ = false;
     if (command_->isVisible()) command_->setFocus();
     else if (findInput_->isVisible()) findInput_->setFocus();
     else if (document_.pageCount() > 0) view_->setFocus();
@@ -1597,6 +1599,8 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     if (event->type() != QEvent::KeyPress)
         return QMainWindow::eventFilter(object, event);
     auto *key = static_cast<QKeyEvent *>(event);
+    const bool secondQuote = pendingQuote_;
+    if (key->key() != Qt::Key_Shift) pendingQuote_ = false;
     auto *focus = QApplication::focusWidget();
     auto *textEdit = qobject_cast<QTextEdit *>(focus);
     const bool editing = qobject_cast<QLineEdit *>(object) || qobject_cast<QLineEdit *>(focus) ||
@@ -1732,6 +1736,13 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         return true;
     }
     if (editing || modified) return false;
+    if (text == "'" && !focusedPanel && document_.pageCount() > 0) {
+        if (!key->isAutoRepeat()) {
+            pendingQuote_ = !secondQuote;
+            if (secondQuote) view_->toggleJumpPosition();
+        }
+        return true;
+    }
     if (focusedPanel && arrow) {
         if (focusedPanel == outlineDock_ || arrow == Qt::Key_Up || arrow == Qt::Key_Down)
             sendNavigationArrow(focusedPanel->widget(), arrow);

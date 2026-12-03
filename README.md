@@ -28,6 +28,7 @@ AppImage executable and run it.
 | `Ctrl+Tab`, `:rb 3`, `:db 3` | Toggle bookmarks, rename bookmark 3, or delete it. |
 | `:outline`, `:bookmarks` | Toggle the outline or bookmarks panel. |
 | `h` / `j` / `k` / `l` | Scroll left, down, up, or right. |
+| `''` | Toggle between the current reading position and the position before the last jump. |
 | `J` / `K`, `:12` | Go to the next page, previous page, or page 12. |
 | `/`, then `n` / `p` | Find text, then go to the next or previous match. |
 | `Tab` | Toggle the outline while reading or autocomplete in the command field. |

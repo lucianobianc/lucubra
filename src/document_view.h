@@ -14,6 +14,7 @@ public:
     static constexpr double ZoomStep = 0.25;
     void setDocument(const Document *document);
     void goToPage(int page, bool bottom = false);
+    void toggleJumpPosition();
     void setZoom(double zoom);
     void setTwoPageView(bool enabled);
     void rotatePages(int quarterTurns);
@@ -45,6 +46,13 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 private:
+    struct ReadingPosition {
+        int page;
+        QPointF offset;
+    };
+    ReadingPosition readingPosition() const;
+    void rememberJump(const ReadingPosition &origin);
+    std::optional<ReadingPosition> previousJump_;
     void layoutPages();
     void relayoutAtCurrentPage();
     void revealPageHorizontally(const PageCanvas *canvas);
