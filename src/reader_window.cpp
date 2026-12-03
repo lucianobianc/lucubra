@@ -19,7 +19,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
@@ -37,7 +36,6 @@
 #include <QDir>
 #include <QTreeWidget>
 #include <QTextBrowser>
-#include <QPushButton>
 #include <algorithm>
 #include <functional>
 #include <iterator>
@@ -84,10 +82,19 @@ QStringList recentFiles()
     return paths;
 }
 
+constexpr int RestoreSessionRole = Qt::UserRole + 1;
+
+int firstListNumber(const QListWidget *list)
+{
+    const auto *first = list->item(0);
+    return first && first->data(RestoreSessionRole).toBool() ? 0 : 1;
+}
+
 void activateListNumber(QListWidget *list, int number)
 {
-    if (number < 1 || number > list->count()) return;
-    list->setCurrentRow(number - 1);
+    const int row = number - firstListNumber(list);
+    if (row < 0 || row >= list->count()) return;
+    list->setCurrentRow(row);
     emit list->itemActivated(list->currentItem());
 }
 
@@ -100,7 +107,7 @@ bool handleNumberedNavigation(QListWidget *list, const QString &text)
         }
         return true;
     }
-    if (text.size() == 1 && text >= "1" && text <= "9") {
+    if (text.size() == 1 && text >= (firstListNumber(list) == 0 ? "0" : "1") && text <= "9") {
         activateListNumber(list, text.toInt());
         return true;
     }
@@ -270,7 +277,7 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
     findStatus_->setObjectName("findStatus");
     findStatus_->hide();
     statusBar()->addPermanentWidget(findStatus_);
-    position_ = new QLabel(QStringLiteral("Open a PDF with :open or Ctrl+O · :help for help"), this);
+    position_ = new QLabel(QStringLiteral("Open a PDF with o or :open · :help for help"), this);
     statusBar()->addPermanentWidget(position_);
     connect(command_, &QLineEdit::returnPressed, this, &ReaderWindow::executeCommand);
     connect(command_, &QLineEdit::textChanged, this, [this] { completionPrefixEnd_ = -1; });
@@ -310,10 +317,6 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
 
 void ReaderWindow::createActions()
 {
-    auto *open = new QAction(QStringLiteral("Open PDF…"), this);
-    open->setShortcut(QKeySequence::Open);
-    addAction(open);
-    connect(open, &QAction::triggered, this, &ReaderWindow::openFilePicker);
     auto *copy = new QAction(QStringLiteral("Copy selected text"), view_);
     copy->setShortcut(QKeySequence::Copy);
     copy->setShortcutContext(Qt::WidgetWithChildrenShortcut);
@@ -340,14 +343,14 @@ void ReaderWindow::createActions()
         guide->setHtml(QStringLiteral(R"(
 <h2>Open PDFs and run commands</h2>
 <ul>
-<li><b>o</b>, <b>Ctrl+O</b>, or <code>:open</code> opens the file picker.
+<li><b>o</b> or <code>:open</code> opens the file picker.
 Use <b>j / k</b> to move, <b>h / l</b> to go up or enter a folder, and <b>Enter</b> to open.
 Use <code>:open "file path.pdf"</code> to open by path. <code>:o</code> works too.
 Press <b>Tab</b> after the command and a space to complete a file or folder.</li>
 <li><code>:recents</code> lists recent PDFs. Use <b>j</b> and <b>k</b> to move,
 <b>Enter</b> to open, <b>1–9</b> for direct access, or <code>:1</code> through <code>:15</code> followed by Enter.
 These shortcuts also work on the start screen.</li>
-<li>Use <code>:restore</code> or <b>Restore last session</b> on the start screen to reopen the last session.</li>
+<li>Use <code>:restore</code> or select <b>0: Restore last session</b> in the start screen’s recent list.</li>
 <li>Each PDF opens in a tab. Use <b>Alt+1–9</b>, <b>Alt+0</b> for tab 10, or <code>:tab 12</code>
 to switch. <b>Shift+Tab</b> or <code>:tabs</code> hides or shows the tab bar. Press <b>x</b> or use
 <code>:tabclose</code> to close the active tab, or use <code>:tabclose 3</code> to close tab 3.</li>
@@ -652,12 +655,7 @@ void ReaderWindow::createWelcomePage()
     layout->addWidget(panel, 1);
     layout->addStretch();
     auto *content = new QVBoxLayout(panel);
-    if (tabs_ && tabs_->hasLastSession()) {
-        auto *restore = new QPushButton(QStringLiteral("Restore last session"), panel);
-        restore->setObjectName("restoreLastSession");
-        content->addWidget(restore, 0, Qt::AlignLeft);
-        connect(restore, &QPushButton::clicked, tabs_, &TabbedReaderWindow::restoreLastSession);
-    }
+    const bool canRestore = tabs_ && tabs_->hasLastSession();
     auto *title = new QLabel(QStringLiteral("Recent PDFs"), panel);
     auto headingFont = title->font();
     headingFont.setBold(true);
@@ -665,7 +663,7 @@ void ReaderWindow::createWelcomePage()
     content->addWidget(title);
 
     const auto paths = recentFiles();
-    if (paths.isEmpty()) {
+    if (paths.isEmpty() && !canRestore) {
         content->addWidget(new QLabel(QStringLiteral("No recently opened PDFs."), panel));
         content->addStretch();
     } else {
@@ -674,9 +672,17 @@ void ReaderWindow::createWelcomePage()
         list->setObjectName("welcomeRecentList");
         list->setAccessibleName(title->text());
         populateRecentList(list, paths);
+        if (canRestore) {
+            auto *restore = new QListWidgetItem(QStringLiteral("0: Restore last session"));
+            restore->setData(RestoreSessionRole, true);
+            list->insertItem(0, restore);
+            list->setCurrentRow(0);
+        }
         content->addWidget(list, 1);
         const auto openItem = [this](QListWidgetItem *item) {
-            if (centralPages_->currentWidget() != view_) openDocument(item->data(Qt::UserRole).toString());
+            if (centralPages_->currentWidget() == view_ || (tabs_ && !tabs_->isCurrent(this))) return;
+            if (item->data(RestoreSessionRole).toBool()) tabs_->restoreLastSession();
+            else openDocument(item->data(Qt::UserRole).toString());
         };
         connect(list, &QListWidget::itemClicked, this, openItem);
         connect(list, &QListWidget::itemActivated, this, openItem);
@@ -1012,7 +1018,7 @@ void ReaderWindow::setZoom(double zoom)
 void ReaderWindow::updateStatus()
 {
     if (document_.pageCount() == 0) {
-        position_->setText(QStringLiteral("Open a PDF with :open or Ctrl+O · :help for help"));
+        position_->setText(QStringLiteral("Open a PDF with o or :open · :help for help"));
         return;
     }
     QString status = QStringLiteral("Page %1 / %2 · %3%")
@@ -1368,8 +1374,10 @@ void ReaderWindow::executeCommand()
         bool isNumber = false;
         const int number = value.toInt(&isNumber);
         if (isNumber) {
-            if (number < 1 || number > welcomeRecentList_->count()) {
-                commandError(QStringLiteral("Enter a file number from 1 to %1.").arg(welcomeRecentList_->count()));
+            const int first = firstListNumber(welcomeRecentList_);
+            const int last = first + welcomeRecentList_->count() - 1;
+            if (number < first || number > last) {
+                commandError(QStringLiteral("Enter a number from %1 to %2.").arg(first).arg(last));
                 return;
             }
             command_->hide();

@@ -964,9 +964,11 @@ private slots:
         window.show();
         window.activateWindow();
         QApplication::processEvents();
-        auto *button = window.findChild<QPushButton *>("restoreLastSession");
-        QVERIFY(button && button->isVisible());
-        QTest::mouseClick(button, Qt::LeftButton);
+        auto *welcome = window.findChild<QListWidget *>("welcomeRecentList");
+        QVERIFY(welcome && welcome->isVisible());
+        QCOMPARE(welcome->item(0)->text(), QString("0: Restore last session"));
+        QVERIFY(welcome->item(1)->text().startsWith("1: "));
+        QTest::keyClicks(welcome, "0");
         auto *bar = window.findChild<QTabBar *>("documentTabs");
         auto *stack = window.findChild<QStackedWidget *>("documentReaders");
         QCOMPARE(bar->count(), 2);
