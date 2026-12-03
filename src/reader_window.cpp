@@ -83,14 +83,14 @@ QStringList recentFiles()
     return paths;
 }
 
-void openRecentNumber(QListWidget *list, int number)
+void activateListNumber(QListWidget *list, int number)
 {
     if (number < 1 || number > list->count()) return;
     list->setCurrentRow(number - 1);
     emit list->itemActivated(list->currentItem());
 }
 
-bool handleRecentNavigation(QListWidget *list, const QString &text)
+bool handleNumberedNavigation(QListWidget *list, const QString &text)
 {
     if (text == "j" || text == "k") {
         if (list->count() > 0) {
@@ -100,10 +100,75 @@ bool handleRecentNavigation(QListWidget *list, const QString &text)
         return true;
     }
     if (text.size() == 1 && text >= "1" && text <= "9") {
-        openRecentNumber(list, text.toInt());
+        activateListNumber(list, text.toInt());
         return true;
     }
     return false;
+}
+
+void addPickerIndex(QDialog &dialog, QVBoxLayout *layout, QListWidget *list, QLabel *status, const QString &name)
+{
+    status->setObjectName("pickerStatus");
+    auto *index = new QLineEdit(&dialog);
+    index->setObjectName(name);
+    const auto hint = QStringLiteral("Number (1–%1)").arg(list->count());
+    index->setPlaceholderText(hint);
+    index->setAccessibleName(hint);
+    index->hide();
+    layout->addWidget(index);
+    QObject::connect(index, &QLineEdit::returnPressed, &dialog, [index, status, list, hint] {
+        const int number = index->text().toInt();
+        if (number < 1 || number > list->count()) {
+            status->setText(hint);
+            status->show();
+            index->selectAll();
+            return;
+        }
+        status->hide();
+        index->hide();
+        list->setFocus();
+        activateListNumber(list, number);
+    });
+}
+
+int navigationArrow(const QString &text)
+{
+    if (text == "h") return Qt::Key_Left;
+    if (text == "j") return Qt::Key_Down;
+    if (text == "k") return Qt::Key_Up;
+    if (text == "l") return Qt::Key_Right;
+    return 0;
+}
+
+void sendNavigationArrow(QWidget *target, int arrow)
+{
+    QKeyEvent event(QEvent::KeyPress, arrow, Qt::NoModifier);
+    QApplication::sendEvent(target, &event);
+}
+
+void moveToolboxFocus(QGridLayout *layout, int arrow)
+{
+    auto *focus = QApplication::focusWidget();
+    const int current = arrow ? layout->indexOf(focus) : -1;
+    int row = 0, column = 0, rows = 0, columns = 0;
+    if (current >= 0) layout->getItemPosition(current, &row, &column, &rows, &columns);
+    QWidget *next = nullptr;
+    int nearest = std::numeric_limits<int>::max();
+    for (int i = 0; i < layout->count(); ++i) {
+        auto *widget = layout->itemAt(i)->widget();
+        if (!widget || !widget->isEnabled()) continue;
+        int r, c, rs, cs;
+        layout->getItemPosition(i, &r, &c, &rs, &cs);
+        const int dx = c - column, dy = r - row;
+        const bool vertical = arrow == Qt::Key_Up || arrow == Qt::Key_Down;
+        const int major = vertical ? dy : dx;
+        const int minor = vertical ? dx : dy;
+        const bool backwards = arrow == Qt::Key_Up || arrow == Qt::Key_Left;
+        if (current >= 0 && (backwards ? major >= 0 : major <= 0)) continue;
+        const int distance = std::abs(major) + 10 * std::abs(minor);
+        if (distance < nearest) { nearest = distance; next = widget; }
+    }
+    if (next) next->setFocus();
 }
 }
 
@@ -251,6 +316,9 @@ to switch. <b>Shift+Tab</b> hides or shows the tab bar. Press <b>x</b> or use
 <li><b>Tab</b> toggles the outline while reading. <b>H / L</b> go to the previous or next chapter start.
 <code>:chapter</code> lists chapters. Add <code>3</code>, <code>next</code>, or <code>prev</code> to jump.
 <code>:c</code> is shorthand for <code>:chapter</code>.</li>
+<li><code>:outline</code> and <code>:bookmarks</code> toggle the side panels. Use <b>j / k</b> to move in lists,
+<b>h / l</b> to collapse or expand the outline, and <b>hjkl</b> to move between toolbox controls.
+Press <b>Enter</b> to activate and <b>x</b> to close a popup.</li>
 <li>In navigation mode, drag across text on a page to select it. Press <b>Ctrl+C</b> to copy.</li>
 <li>Press <b>/</b> and type a phrase, then press <b>Enter</b> to search the PDF.
 In find mode, <b>n / p</b> move to the next or previous match and <b>Esc</b> exits.</li>
@@ -288,6 +356,7 @@ void ReaderWindow::createAnnotationTools()
     annotationMenu_ = new QMenu(this);
     annotationMenu_->setObjectName("annotationMenu");
     auto *body = new QFrame(annotationMenu_);
+    body->setObjectName("annotationToolbox");
     auto *layout = new QGridLayout(body);
     layout->setContentsMargins(8, 8, 8, 8);
     auto addButton = [this, body, layout](QAction *action, ReaderIcon icon, int row, int column) {
@@ -298,6 +367,7 @@ void ReaderWindow::createAnnotationTools()
         button->setToolButtonStyle(Qt::ToolButtonIconOnly);
         button->setIconSize(QSize(24, 24));
         button->setMinimumSize(38, 38);
+        button->setFocusPolicy(Qt::StrongFocus);
         button->setAccessibleName(action->text());
         layout->addWidget(button, row, column);
     };
@@ -389,7 +459,10 @@ void ReaderWindow::createAnnotationTools()
 
 void ReaderWindow::showAnnotationTools(QPoint globalPosition)
 {
-    if (document_.pageCount() > 0) annotationMenu_->popup(globalPosition);
+    if (document_.pageCount() == 0) return;
+    annotationMenu_->popup(globalPosition);
+    auto *body = annotationMenu_->findChild<QFrame *>("annotationToolbox");
+    moveToolboxFocus(qobject_cast<QGridLayout *>(body->layout()), 0);
 }
 
 void ReaderWindow::applyTheme(int index)
@@ -543,25 +616,7 @@ void ReaderWindow::showRecentFiles()
     layout->addWidget(status);
     connect(list, &QListWidget::currentItemChanged, status, &QWidget::hide);
 
-    auto *indexInput = new QLineEdit(&dialog);
-    indexInput->setObjectName("recentFileIndex");
-    const auto indexHint = QStringLiteral("File number (1–%1)").arg(list->count());
-    indexInput->setPlaceholderText(indexHint);
-    indexInput->setAccessibleName(indexHint);
-    indexInput->hide();
-    layout->addWidget(indexInput);
-    connect(indexInput, &QLineEdit::returnPressed, &dialog, [indexInput, list, status, indexHint] {
-        const int number = indexInput->text().toInt();
-        if (number < 1 || number > list->count()) {
-            status->setText(indexHint);
-            status->show();
-            indexInput->selectAll();
-            return;
-        }
-        indexInput->hide();
-        list->setFocus();
-        openRecentNumber(list, number);
-    });
+    addPickerIndex(dialog, layout, list, status, QStringLiteral("recentFileIndex"));
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Open | QDialogButtonBox::Cancel, &dialog);
     layout->addWidget(buttons);
@@ -717,11 +772,20 @@ void ReaderWindow::createBookmarksPanel()
         if (!item || !annotationsWritable_) return;
         const int id = item->data(Qt::UserRole).toInt();
         QMenu menu(this);
+        menu.setObjectName("bookmarkContextMenu");
         const auto *rename = menu.addAction(QStringLiteral("Rename…"));
         const auto *remove = menu.addAction(QStringLiteral("Delete"));
         const auto *chosen = menu.exec(bookmarksList_->viewport()->mapToGlobal(point));
         if (chosen == rename || chosen == remove) editBookmark(id, chosen == remove);
     });
+}
+
+void ReaderWindow::togglePanel(QDockWidget *panel)
+{
+    const bool show = panel->isHidden();
+    panel->setVisible(show);
+    if (show) panel->widget()->setFocus();
+    else focusReader();
 }
 
 void ReaderWindow::updateBookmarksList()
@@ -1010,7 +1074,7 @@ void ReaderWindow::showChapterList()
     int currentStart = -1;
     for (int i = 0; i < chapters_.size(); ++i) {
         const auto &chapter = chapters_[i];
-        list->addItem(QStringLiteral("%1. %2 — page %3").arg(i + 1).arg(chapter.title).arg(chapter.page + 1));
+        list->addItem(QStringLiteral("%1: %2 — page %3").arg(i + 1).arg(chapter.title).arg(chapter.page + 1));
         if (chapter.page <= page_ && chapter.page > currentStart) {
             current = i;
             currentStart = chapter.page;
@@ -1018,6 +1082,11 @@ void ReaderWindow::showChapterList()
     }
     list->setCurrentRow(current);
     layout->addWidget(list);
+    auto *status = new QLabel(&dialog);
+    status->hide();
+    layout->addWidget(status);
+    connect(list, &QListWidget::currentItemChanged, status, &QWidget::hide);
+    addPickerIndex(dialog, layout, list, status, QStringLiteral("chapterIndex"));
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Open | QDialogButtonBox::Cancel, &dialog);
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -1070,7 +1139,7 @@ void ReaderWindow::completeCommand()
     const bool completingArgument = match.capturedStart(3) >= 0;
     QStringList candidates;
     if (!completingArgument) {
-        candidates = {"bookmark", "chapter", "dbookmark", "double", "gbookmark", "help", "open", "page", "quit",
+        candidates = {"bookmark", "bookmarks", "chapter", "dbookmark", "double", "gbookmark", "help", "open", "outline", "page", "quit",
             "recents", "restore", "rotate", "rbookmark", "save", "single", "tab", "tabclose", "theme", "wq", "write",
             "b", "c", "db", "gb", "h", "o", "p", "q", "rb", "s", "t", "w"};
     } else {
@@ -1138,6 +1207,18 @@ void ReaderWindow::executeCommand()
     const qsizetype separator = value.indexOf(QRegularExpression("\\s"));
     const QString name = separator < 0 ? value : value.left(separator);
     const QString argument = separator < 0 ? QString{} : value.mid(separator).trimmed();
+    if (name == "outline" || name == "bookmarks") {
+        if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :%1").arg(name)); return; }
+        if (document_.pageCount() == 0) { commandError(QStringLiteral("Open a PDF first.")); return; }
+        auto *panel = name == "outline" ? outlineDock_ : bookmarksDock_;
+        if (!panel->toggleViewAction()->isEnabled()) {
+            commandError(QStringLiteral("This PDF has no outline."));
+            return;
+        }
+        command_->hide();
+        togglePanel(panel);
+        return;
+    }
     if (executeBookmarkCommand(name, argument)) return;
     if (tabs_ && name == "restore") {
         if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :restore")); return; }
@@ -1171,7 +1252,7 @@ void ReaderWindow::executeCommand()
             }
             command_->hide();
             welcomeRecentList_->setFocus();
-            openRecentNumber(welcomeRecentList_, number);
+            activateListNumber(welcomeRecentList_, number);
             if (document_.pageCount() == 0) updateStatus();
             return;
         }
@@ -1297,26 +1378,86 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     if (event->type() != QEvent::KeyPress)
         return QMainWindow::eventFilter(object, event);
     auto *key = static_cast<QKeyEvent *>(event);
-    const bool editing = qobject_cast<QLineEdit *>(object) || qobject_cast<QLineEdit *>(QApplication::focusWidget());
+    auto *focus = QApplication::focusWidget();
+    auto *textEdit = qobject_cast<QTextEdit *>(focus);
+    const bool editing = qobject_cast<QLineEdit *>(object) || qobject_cast<QLineEdit *>(focus) ||
+        (textEdit && !textEdit->isReadOnly());
     const bool modified = key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
-    if (auto *modal = QApplication::activeModalWidget()) {
-        if (modal->parentWidget() == this && modal->objectName() == "recentFilesDialog" && !editing && !modified) {
-            auto *list = modal->findChild<QListWidget *>("recentFilesList");
-            if (handleRecentNavigation(list, key->text())) return true;
-            if (key->text() == ":" && list->count() > 0) {
-                auto *index = modal->findChild<QLineEdit *>("recentFileIndex");
-                index->clear();
-                index->show();
-                index->setFocus();
+    const auto text = key->text();
+    const int arrow = modified || key->modifiers().testFlag(Qt::ShiftModifier) ? 0 : navigationArrow(text);
+    const bool escape = key->key() == Qt::Key_Escape;
+    const bool closeWithX = !modified && text == "x" && !key->isAutoRepeat();
+    if (auto *popup = QApplication::activePopupWidget()) {
+        bool owned = false;
+        for (auto *parent = static_cast<QObject *>(popup); parent; parent = parent->parent()) {
+            if (parent == this) { owned = true; break; }
+        }
+        if (!owned) return false;
+        if ((closeWithX && !editing) || (escape && popup == annotationMenu_)) {
+            popup->close();
+            return true;
+        }
+        if (popup == annotationMenu_) {
+            if (arrow) {
+                moveToolboxFocus(qobject_cast<QGridLayout *>(annotationMenu_->findChild<QFrame *>("annotationToolbox")->layout()), arrow);
                 return true;
+            }
+            if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+                if (auto *button = qobject_cast<QToolButton *>(focus)) { button->click(); return true; }
+                if (auto *combo = qobject_cast<QComboBox *>(focus)) { combo->showPopup(); return true; }
+            }
+        } else if (arrow && !editing) {
+            sendNavigationArrow(qobject_cast<QMenu *>(popup) || !focus ? popup : focus, arrow);
+            return true;
+        }
+        return false;
+    }
+    if (auto *modal = QApplication::activeModalWidget()) {
+        if (modal->parentWidget() == this) {
+            const bool recent = modal->objectName() == "recentFilesDialog";
+            const bool chapters = modal->objectName() == "chapterDialog";
+            if (recent || chapters) {
+                auto *list = modal->findChild<QListWidget *>(recent ? "recentFilesList" : "chapterList");
+                auto *index = modal->findChild<QLineEdit *>(recent ? "recentFileIndex" : "chapterIndex");
+                if (escape && index->isVisible()) {
+                    index->hide();
+                    modal->findChild<QLabel *>("pickerStatus")->hide();
+                    list->setFocus();
+                    return true;
+                }
+                if (!editing && !modified) {
+                    if (handleNumberedNavigation(list, text)) return true;
+                    if (text == ":" && list->count() > 0) {
+                        index->clear();
+                        index->show();
+                        index->setFocus();
+                        return true;
+                    }
+                }
+            }
+            if (closeWithX && !editing) {
+                modal->close();
+                return true;
+            }
+            if (arrow && !editing) {
+                if (auto *guide = modal->findChild<QTextBrowser *>()) {
+                    sendNavigationArrow(guide, arrow);
+                    return true;
+                }
             }
         }
         return QMainWindow::eventFilter(object, event);
     }
     if (!window()->isActiveWindow() || (tabs_ && !tabs_->isCurrent(this)))
         return QMainWindow::eventFilter(object, event);
-    if (key->key() == Qt::Key_Escape) {
-        if (auto *popup = QApplication::activePopupWidget(); popup && popup != annotationMenu_) return false;
+    auto *focusedPanel = focus == outlineTree_ || focus == outlineTree_->viewport() ? outlineDock_ :
+        focus == bookmarksList_ || focus == bookmarksList_->viewport() ? bookmarksDock_ : nullptr;
+    if (focusedPanel && (escape || closeWithX)) {
+        if (closeWithX) focusedPanel->hide();
+        view_->setFocus();
+        return true;
+    }
+    if (escape) {
         annotationMenu_->hide();
         command_->hide();
         stopFind();
@@ -1326,12 +1467,8 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         if (document_.pageCount() > 0) scroll_->setFocus();
         return true;
     }
-    if (QApplication::activePopupWidget()) return false;
     if (document_.pageCount() > 0 && key->key() == Qt::Key_Tab && key->modifiers() == Qt::ControlModifier) {
-        const bool show = bookmarksDock_->isHidden();
-        bookmarksDock_->setVisible(show);
-        if (show) bookmarksList_->setFocus();
-        else focusReader();
+        togglePanel(bookmarksDock_);
         return true;
     }
     if (tabs_) {
@@ -1352,13 +1489,17 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         return true;
     }
     if (editing || modified) return false;
+    if (focusedPanel && arrow) {
+        if (focusedPanel == outlineDock_ || arrow == Qt::Key_Up || arrow == Qt::Key_Down)
+            sendNavigationArrow(focusedPanel->widget(), arrow);
+        return true;
+    }
     if (tabs_ && key->text() == "x" && tabs_->tabCount() > 0) {
         if (!key->isAutoRepeat()) tabs_->closeTab(tabs_->currentTab());
         return true;
     }
-    if (welcomeRecentList_ && welcomeRecentList_->isVisible() && handleRecentNavigation(welcomeRecentList_, key->text()))
+    if (welcomeRecentList_ && welcomeRecentList_->isVisible() && handleNumberedNavigation(welcomeRecentList_, key->text()))
         return true;
-    const QString text = key->text();
     // Check shifted keys before lowercase commands. Some platforms deliver
     // lowercase event text with Shift, so also inspect the physical key code.
     const auto uppercase = [key, &text](int code, const QString &letter) {
@@ -1404,7 +1545,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     else if (key->key() == Qt::Key_Tab) {
         if (document_.pageCount() == 0) return false;
         if (outlineDock_->toggleViewAction()->isEnabled())
-            outlineDock_->setVisible(!outlineDock_->isVisible());
+            togglePanel(outlineDock_);
     }
     else if (text == "?") {
         helpAction_->trigger();

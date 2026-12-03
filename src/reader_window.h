@@ -53,6 +53,7 @@ private:
     void highlightOutlinePage(int page);
     void createBookmarksPanel();
     void updateBookmarksList();
+    void togglePanel(QDockWidget *panel);
     void jumpToBookmark(int id);
     void editBookmark(int id, bool remove);
     Bookmark *bookmarkById(int id);

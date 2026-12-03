@@ -334,6 +334,10 @@ private slots:
         QApplication::processEvents();
         auto *dock = window.findChild<QDockWidget *>("outlineDock");
         QVERIFY(dock->isVisible());
+        command(window, "outline");
+        QVERIFY(dock->isHidden());
+        command(window, "outline");
+        QVERIFY(dock->isVisible());
         QVERIFY(dock->toggleViewAction()->isEnabled());
         auto *scroll = window.findChild<DocumentView *>();
         QTest::keyClick(scroll, Qt::Key_Tab);
@@ -477,7 +481,10 @@ private slots:
                 sawDialog = true;
                 rowCount = list->count();
                 selectedRow = list->currentRow();
-                list->setCurrentRow(0);
+                QTest::keyClicks(list, "jk");
+                if (list->currentRow() != 1) { dialog->reject(); return; }
+                QTest::keyClicks(list, "k");
+                if (list->currentRow() != 0) { dialog->reject(); return; }
                 QTest::keyClick(list, Qt::Key_Return);
                 entered = !dialog->isVisible();
                 if (!entered) dialog->reject();
@@ -496,6 +503,32 @@ private slots:
             }
         });
         QCOMPARE(window.currentPage(), 2); // Cancelling the list does not navigate.
+        command(window, "chapter", [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto *list = dialog->findChild<QListWidget *>("chapterList");
+            auto *index = dialog->findChild<QLineEdit *>("chapterIndex");
+            if (list && index) {
+                QTest::keyClicks(list, ":");
+                if (index->isVisible()) {
+                    QTest::keyClick(index, Qt::Key_Escape);
+                    QTest::keyClicks(list, "1");
+                }
+            }
+            if (dialog->isVisible()) dialog->reject();
+        });
+        QCOMPARE(window.currentPage(), 0);
+        bool closedWithX = false;
+        command(window, "chapter", [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto *list = dialog->findChild<QListWidget *>("chapterList");
+            if (list) QTest::keyClicks(list, "jx");
+            closedWithX = !dialog->isVisible();
+            if (dialog->isVisible()) dialog->reject();
+        });
+        QVERIFY(closedWithX);
+        QCOMPARE(window.currentPage(), 0);
         QVERIFY(window.openDocument(pdf_)); // A different PDF must not reuse the old chapters.
         QTest::keyClick(scroll, Qt::Key_L, Qt::ShiftModifier);
         QCOMPARE(window.currentPage(), 0);
@@ -701,8 +734,15 @@ private slots:
         QTest::keyClick(input, Qt::Key_Escape);
         QTest::keyClicks(view, "a");
         QVERIFY(menu->isVisible());
-        QTest::keyClick(menu, Qt::Key_Escape);
+        QTest::keyClicks(menu, "jl");
+        QCOMPARE(QApplication::focusWidget(), highlight);
+        QTest::keyClick(menu, Qt::Key_Return);
+        QVERIFY(action(window, "Highlight")->isChecked());
+        QTest::keyClicks(view, "a");
+        QVERIFY(menu->isVisible());
+        QTest::keyClicks(menu, "x");
         QVERIFY(!menu->isVisible());
+        QVERIFY(action(window, "Highlight")->isChecked());
     }
     void tabBarTracksReadingThemeAndRestoresSystemColors() {
         const auto originalPalette = QApplication::palette();
@@ -791,6 +831,10 @@ private slots:
         QVERIFY(list->isVisible());
         QCOMPARE(list->count(), 1);
         QCOMPARE(list->item(0)->text(), QString("3: Page 2"));
+        command(window, "bookmarks");
+        QVERIFY(!list->isVisible());
+        command(window, "bookmarks");
+        QVERIFY(list->isVisible());
     }
     void restoreLastSessionWithViewSettings() {
         QSettings().remove("lastSession");
