@@ -1109,6 +1109,114 @@ private slots:
         QCOMPARE(reader->currentPage(), 2);
         QSettings().remove("lastSession");
     }
+    void restoreLoadsActiveTabBeforeRenderingAndPreservesPendingTabs() {
+        const auto first = directory_.filePath("lazy-first.pdf");
+        const auto second = directory_.filePath("lazy-second.pdf");
+        QVERIFY(QFile::copy(pdf_, first));
+        QVERIFY(QFile::copy(pdf_, second));
+        const QVariantMap firstState{
+            {"path", first}, {"page", 2}, {"scrollPosition", QPoint(40, 3600)},
+            {"theme", 1}, {"zoom", 1.5}, {"rotation", 0}, {"twoPages", false},
+            {"outlineVisible", false}, {"bookmarksVisible", true}
+        };
+        const QVariantMap secondState{
+            {"path", second}, {"page", 1}, {"scrollPosition", QPoint(80, 1300)},
+            {"theme", 3}, {"zoom", 1.5}, {"rotation", 1}, {"twoPages", true},
+            {"outlineVisible", false}, {"bookmarksVisible", false}
+        };
+        QSettings().setValue("lastSession", QVariantMap{
+            {"tabs", QVariantList{firstState, secondState}}, {"activeTab", 1}, {"tabBarEnabled", true}
+        });
+        {
+            TabbedReaderWindow window;
+            window.show();
+            window.activateWindow();
+            QApplication::processEvents();
+            auto *input = window.findChild<QLineEdit *>("pageCommand");
+            input->setText(":restore");
+            QVERIFY(QMetaObject::invokeMethod(input, "returnPressed", Qt::DirectConnection));
+            auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+            auto *bar = window.findChild<QTabBar *>("documentTabs");
+            QCOMPARE(bar->count(), 2);
+            QCOMPARE(bar->currentIndex(), 1);
+            QCOMPARE(bar->tabToolTip(0), QString("lazy-first.pdf"));
+            auto *inactive = qobject_cast<ReaderWindow *>(stack->widget(1));
+            auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+            auto *view = reader->findChild<DocumentView *>();
+            QVERIFY(!inactive->findChild<DocumentView *>()->pageCanvas(0));
+            QVERIFY(!inactive->findChild<DocumentView *>()->isRendering());
+            QCOMPARE(reader->currentPage(), 1);
+            QCOMPARE(view->rotation(), 1);
+            QCOMPARE(reader->findChild<QComboBox *>("readingTheme")->currentIndex(), 3);
+            QSignalSpy finished(view->findChild<PageRenderer *>(), &PageRenderer::finished);
+            QVERIFY(view->isRendering());
+            waitForRendering(view);
+            QVERIFY(!finished.isEmpty());
+            QCOMPARE(finished.first().at(0).toInt(), 1);
+            QCOMPARE(qvariant_cast<PageCanvas::Theme>(finished.first().at(1)), PageCanvas::Theme::Burgundy);
+            QVERIFY(!finished.first().at(4).toBool());
+            // A session saved before visiting another tab retains its full saved state.
+            QVERIFY(window.close());
+            const auto saved = QSettings().value("lastSession").toMap().value("tabs").toList();
+            QCOMPARE(saved.at(0).toMap(), firstState);
+        }
+        {
+            TabbedReaderWindow window;
+            window.show();
+            window.activateWindow();
+            QApplication::processEvents();
+            auto *input = window.findChild<QLineEdit *>("pageCommand");
+            input->setText(":restore");
+            QVERIFY(QMetaObject::invokeMethod(input, "returnPressed", Qt::DirectConnection));
+            auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+            auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+            QTest::keyClick(reader->findChild<DocumentView *>(), Qt::Key_1, Qt::AltModifier);
+            reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+            auto *view = reader->findChild<DocumentView *>();
+            QCOMPARE(reader->currentPage(), 2);
+            QCOMPARE(view->rotation(), 0);
+            QCOMPARE(view->verticalScrollBar()->value(), 3600);
+            QCOMPARE(view->horizontalScrollBar()->value(), 40);
+            QCOMPARE(reader->findChild<QComboBox *>("readingTheme")->currentIndex(), 1);
+            QVERIFY(reader->findChild<QDockWidget *>("bookmarksDock")->isVisible());
+            QSignalSpy finished(view->findChild<PageRenderer *>(), &PageRenderer::finished);
+            waitForRendering(view);
+            QVERIFY(!finished.isEmpty());
+            QCOMPARE(finished.first().at(0).toInt(), 2);
+            QCOMPARE(qvariant_cast<PageCanvas::Theme>(finished.first().at(1)), PageCanvas::Theme::Dark);
+            QVERIFY(window.close());
+        }
+        QSettings().remove("lastSession");
+    }
+    void restoreFallsBackWhenTheSavedActivePdfIsInvalid() {
+        const auto broken = directory_.filePath("broken-session.pdf");
+        QFile file(broken);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write("invalid PDF") > 0);
+        file.close();
+        QSettings().setValue("lastSession", QVariantMap{
+            {"tabs", QVariantList{
+                QVariantMap{{"path", pdf_}, {"page", 1}, {"scrollPosition", QPoint(0, 1200)}},
+                QVariantMap{{"path", broken}, {"page", 0}}
+            }},
+            {"activeTab", 1}
+        });
+        TabbedReaderWindow window;
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+        auto *input = window.findChild<QLineEdit *>("pageCommand");
+        input->setText(":restore");
+        QVERIFY(QMetaObject::invokeMethod(input, "returnPressed", Qt::DirectConnection));
+        auto *bar = window.findChild<QTabBar *>("documentTabs");
+        auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+        QCOMPARE(bar->count(), 1);
+        auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        QCOMPARE(reader->currentPage(), 1);
+        QVERIFY(reader->statusBar()->currentMessage().contains("Could not reopen"));
+        waitForRendering(reader->findChild<DocumentView *>());
+        QSettings().remove("lastSession");
+    }
     void quotesToggleJumpPositionPerTab() {
         const auto path = directory_.filePath("jump-other.pdf");
         QVERIFY(QFile::copy(pdf_, path));

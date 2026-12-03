@@ -23,7 +23,7 @@ Press <b>Tab</b> after the command and a space to complete a file or folder.</li
 <li><code>:recents</code> lists recent PDFs. Use <b>j</b> and <b>k</b> to move,
 <b>Enter</b> to open, <b>1–9</b> for direct access, or <code>:1</code> through <code>:15</code> followed by Enter.
 These shortcuts also work on the start screen.</li>
-<li>Use <code>:restore</code> or select <b>0: Restore last session</b> in the start screen’s recent list.</li>
+<li>Use <code>:restore</code> or select <b>0: Restore last session</b> in the start screen’s recent list. The active PDF loads first. Other restored PDFs load when you select their tabs.</li>
 <li>Each PDF opens in a tab. Use <b>Alt+1–9</b>, <b>Alt+0</b> for tab 10, or <code>:tab 12</code>
 to switch. <b>Shift+Tab</b> or <code>:tabs</code> hides or shows the tab bar. Press <b>x</b> or use
 <code>:tabclose</code> to close the active tab, or use <code>:tabclose 3</code> to close tab 3. <b>Shift+X</b> reopens the last closed tab with its reading settings.</li>

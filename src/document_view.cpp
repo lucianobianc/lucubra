@@ -19,7 +19,7 @@ DocumentView::DocumentView(QWidget *parent) : QScrollArea(parent), renderer_(thi
     renderTimer_.setSingleShot(true);
     connect(&renderTimer_, &QTimer::timeout, this, &DocumentView::updateVisiblePages);
     connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
-        if (positioning_) return;
+        if (positioning_ || !renderingEnabled_) return;
         updateCurrentPage();
         renderTimer_.start(0);
     });
@@ -41,6 +41,17 @@ DocumentView::DocumentView(QWidget *parent) : QScrollArea(parent), renderer_(thi
     connect(viewport(), &QWidget::customContextMenuRequested, this, [this](QPoint point) {
         emit annotationToolsRequested(viewport()->mapToGlobal(point));
     });
+}
+
+void DocumentView::setRenderingEnabled(bool enabled)
+{
+    if (renderingEnabled_ == enabled) return;
+    renderingEnabled_ = enabled;
+    if (enabled) updateVisiblePages();
+    else {
+        renderTimer_.stop();
+        renderer_.cancel();
+    }
 }
 
 void DocumentView::setDocument(const Document *document)
@@ -270,7 +281,7 @@ QVector<int> DocumentView::visiblePages() const
 
 void DocumentView::updateVisiblePages()
 {
-    if (!document_ || pages_.isEmpty()) return;
+    if (!renderingEnabled_ || !document_ || pages_.isEmpty()) return;
     auto visible = visiblePages();
     if (visible.isEmpty()) return;
     const int first = std::max(0, visible.first() - 1);
@@ -337,7 +348,7 @@ void DocumentView::updateCurrentPage()
 void DocumentView::resizeEvent(QResizeEvent *event)
 {
     QScrollArea::resizeEvent(event);
-    if (!positioning_) renderTimer_.start(0);
+    if (!positioning_ && renderingEnabled_) renderTimer_.start(0);
 }
 
 void DocumentView::wheelEvent(QWheelEvent *event)

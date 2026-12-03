@@ -1,5 +1,6 @@
 #pragma once
 #include <QMainWindow>
+#include <QHash>
 #include <QVariantMap>
 #include <QVector>
 
@@ -19,13 +20,15 @@ private:
     int tabCount() const;
     int currentTab() const;
     bool isCurrent(const ReaderWindow *reader) const;
-    bool openDocument(const QString &path, bool reportOpenError);
+    int documentTab(const QString &path) const;
+    int addPendingTab(const QString &path, const QVariantMap &state);
     bool hasLastSession() const;
     void restoreLastSession();
     void saveSession() const;
     ReaderWindow *readerAt(int index) const;
-    void selectTab(int index);
+    bool selectTab(int index, bool reportOpenError = true);
     void closeTab(int index);
+    void discardTab(int index, bool reportOpenError = true);
     void reopenClosedTab();
     QVariantMap readingState(const ReaderWindow *reader) const;
     void restoreReadingState(ReaderWindow *reader, const QVariantMap &state);
@@ -38,4 +41,5 @@ private:
     QTabBar *bar_;
     QStackedWidget *readers_;
     bool tabBarEnabled_ = true;
+    QHash<const ReaderWindow *, QVariantMap> pendingTabs_;
 };

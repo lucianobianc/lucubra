@@ -21,7 +21,7 @@ AppImage executable and run it.
 | --- | --- |
 | `o`, `:open` | Open the file picker. Use `j`/`k` to move and `h`/`l` to navigate folders. Use `:open path` to open a PDF directly. |
 | `:recents` | List recently opened PDFs. |
-| `0` on the start screen, `:restore` | Reopen the last session with each PDF’s reading settings. |
+| `0` on the start screen, `:restore` | Reopen the last session with each PDF’s reading settings. Other PDFs load when you select their tabs. |
 | `:b [name]`, `:gb 3` | Bookmark the current position or jump to bookmark 3. |
 | `b` | Open a bookmark title field. Enter saves and Esc cancels. |
 | `Ctrl+1`–`Ctrl+9`, `Ctrl+0` | Jump to bookmark 1–9 or 10. |

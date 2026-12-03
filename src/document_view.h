@@ -16,6 +16,7 @@ public:
     static constexpr double MaximumZoom = 6.0;
     static constexpr double ZoomStep = 0.25;
     void setDocument(const Document *document);
+    void setRenderingEnabled(bool enabled);
     void goToPage(int page, bool bottom = false);
     void toggleJumpPosition();
     void setZoom(double zoom);
@@ -97,6 +98,7 @@ private:
     QColor color_ = QColor("#e5b93f");
     double penWidth_ = 0.004;
     int currentPage_ = -1;
+    bool renderingEnabled_ = true;
     bool positioning_ = false;
     bool twoPageView_ = false;
 };
