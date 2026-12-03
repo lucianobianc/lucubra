@@ -1009,6 +1009,56 @@ private slots:
         QCOMPARE(reader->currentPage(), 2);
         QSettings().remove("lastSession");
     }
+    void reopenClosedTabsWithReadingState() {
+        const auto first = directory_.filePath("reopen-first.pdf");
+        const auto second = directory_.filePath("reopen-second.pdf");
+        QVERIFY(QFile::copy(pdf_, first));
+        QVERIFY(QFile::copy(pdf_, second));
+        TabbedReaderWindow window;
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+        QVERIFY(window.openDocument(first));
+        auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+        auto *bar = window.findChild<QTabBar *>("documentTabs");
+        auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        command(*reader, "theme burgundy");
+        command(*reader, "double");
+        command(*reader, "zoom 150");
+        command(*reader, "rotate");
+        command(*reader, "2");
+        auto *view = reader->findChild<DocumentView *>();
+        const QPoint position(view->horizontalScrollBar()->value(), view->verticalScrollBar()->value());
+        QTest::keyClicks(view, "x");
+        QCOMPARE(bar->count(), 0);
+        QVERIFY(window.openDocument(second));
+        reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        QTest::keyClicks(reader->findChild<DocumentView *>(), "x");
+        QCOMPARE(bar->count(), 0);
+        auto *welcome = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        QTest::keyClick(welcome->findChild<QListWidget *>("welcomeRecentList"), Qt::Key_X, Qt::ShiftModifier);
+        QCOMPARE(bar->count(), 1);
+        QCOMPARE(bar->tabToolTip(0), QString("reopen-second.pdf"));
+        reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        QTest::keyClick(reader->findChild<DocumentView *>(), Qt::Key_X, Qt::ShiftModifier);
+        QCOMPARE(bar->count(), 2);
+        QCOMPARE(bar->tabToolTip(1), QString("reopen-first.pdf"));
+        reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+        view = reader->findChild<DocumentView *>();
+        QCOMPARE(reader->currentPage(), 1);
+        QCOMPARE(view->rotation(), 1);
+        QCOMPARE(reader->findChild<QComboBox *>("readingTheme")->currentIndex(), 3);
+        QVERIFY(action(*reader, "Two-page view")->isChecked());
+        QCOMPARE(view->horizontalScrollBar()->value(), position.x());
+        QCOMPARE(view->verticalScrollBar()->value(), position.y());
+        QTest::keyClick(view, Qt::Key_X, Qt::ShiftModifier);
+        QCOMPARE(bar->count(), 2);
+        QTest::keyClicks(view, ":");
+        auto *input = reader->findChild<QLineEdit *>("pageCommand");
+        QTest::keyClicks(input, "X");
+        QVERIFY(input->text().endsWith("X"));
+        QCOMPARE(bar->count(), 2);
+    }
     void multiplePdfTabsKeepTheirState() {
         const auto second = directory_.filePath("The second PDF has a deliberately long title.pdf");
         const auto third = directory_.filePath("third-tab.pdf");

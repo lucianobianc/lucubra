@@ -37,6 +37,7 @@ AppImage executable and run it.
 | `Alt+1`–`Alt+9`, `:tab 3` | Switch PDF tabs. |
 | `Shift+Tab`, `:tabs` | Toggle the tab bar. |
 | `x`, `:q` | Close the focused popup, panel, or PDF tab, or quit Lucubra with `:q`. |
+| `Shift+X` | Reopen the last closed PDF tab with its reading settings. |
 | `Ctrl+C`, `Ctrl+S` | Copy selected text or save annotations. |
 | Right-click, `?` | Open the toolbox or show the full shortcut guide. |
 

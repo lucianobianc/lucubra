@@ -125,16 +125,7 @@ void TabbedReaderWindow::restoreLastSession()
         if (i == savedActive) active = index;
         if (tabCount() == oldCount) continue;
 
-        auto *reader = readerAt(index);
-        reader->applyTheme(tab.value("theme", 0).toInt());
-        reader->twoPageAction_->setChecked(tab.value("twoPages", false).toBool());
-        reader->setZoom(tab.value("zoom", 1.0).toDouble());
-        const int rotation = tab.value("rotation", 0).toInt();
-        if (rotation != 0) reader->view_->rotatePages(rotation);
-        reader->outlineDock_->setVisible(tab.value("outlineVisible", true).toBool() &&
-            reader->outlineDock_->toggleViewAction()->isEnabled());
-        const int page = qBound(0, tab.value("page", 0).toInt(), reader->document_.pageCount() - 1);
-        reader->view_->restorePosition(page, tab.value("scrollPosition").toPoint());
+        restoreReadingState(readerAt(index), tab);
     }
     selectTab(active >= 0 ? active : firstRestored);
     auto *reader = static_cast<ReaderWindow *>(readers_->currentWidget());
@@ -151,17 +142,47 @@ void TabbedReaderWindow::saveSession() const
     QVariantList savedTabs;
     for (int index = 0; index < tabCount(); ++index) {
         const auto *reader = readerAt(index);
-        const auto *view = reader->view_;
-        const QPoint scrollPosition(view->horizontalScrollBar()->value(), view->verticalScrollBar()->value());
-        savedTabs.append(QVariantMap{
-            {"path", reader->document_.path()}, {"page", reader->currentPage()}, {"scrollPosition", scrollPosition},
-            {"theme", reader->readingTheme_}, {"zoom", reader->zoom_}, {"rotation", view->rotation()},
-            {"twoPages", reader->twoPageAction_->isChecked()}, {"outlineVisible", !reader->outlineDock_->isHidden()}
-        });
+        savedTabs.append(readingState(reader));
     }
     QSettings().setValue(SessionKey, QVariantMap{
         {"tabs", savedTabs}, {"activeTab", currentTab()}, {"tabBarEnabled", tabBarEnabled_}
     });
+}
+
+QVariantMap TabbedReaderWindow::readingState(const ReaderWindow *reader) const
+{
+    const auto *view = reader->view_;
+    return {
+        {"path", reader->document_.path()}, {"page", reader->currentPage()},
+        {"scrollPosition", QPoint(view->horizontalScrollBar()->value(), view->verticalScrollBar()->value())},
+        {"theme", reader->readingTheme_}, {"zoom", reader->zoom_}, {"rotation", view->rotation()},
+        {"twoPages", reader->twoPageAction_->isChecked()}, {"outlineVisible", !reader->outlineDock_->isHidden()},
+        {"bookmarksVisible", !reader->bookmarksDock_->isHidden()}
+    };
+}
+
+void TabbedReaderWindow::restoreReadingState(ReaderWindow *reader, const QVariantMap &tab)
+{
+    reader->applyTheme(tab.value("theme", 0).toInt());
+    reader->twoPageAction_->setChecked(tab.value("twoPages", false).toBool());
+    reader->setZoom(tab.value("zoom", 1.0).toDouble());
+    const int rotation = tab.value("rotation", 0).toInt();
+    if (rotation != 0) reader->view_->rotatePages(rotation);
+    reader->outlineDock_->setVisible(tab.value("outlineVisible", true).toBool() &&
+        reader->outlineDock_->toggleViewAction()->isEnabled());
+    const int page = qBound(0, tab.value("page", 0).toInt(), reader->document_.pageCount() - 1);
+    reader->bookmarksDock_->setVisible(tab.value("bookmarksVisible", false).toBool());
+    reader->view_->restorePosition(page, tab.value("scrollPosition").toPoint());
+}
+
+void TabbedReaderWindow::reopenClosedTab()
+{
+    if (closedTabs_.isEmpty()) return;
+    const auto state = closedTabs_.last();
+    const int oldCount = tabCount();
+    if (!openDocument(state.value("path").toString())) return;
+    closedTabs_.removeLast();
+    if (tabCount() > oldCount) restoreReadingState(readerAt(currentTab()), state);
 }
 
 void TabbedReaderWindow::selectTab(int index)
@@ -182,6 +203,7 @@ void TabbedReaderWindow::closeTab(int index)
     if (index < 0 || index >= tabCount()) return;
     auto *reader = readerAt(index);
     if (!reader->confirmUnsavedChanges()) return;
+    closedTabs_.append(readingState(reader));
     const int current = currentTab();
     {
         const QSignalBlocker blocker(bar_);

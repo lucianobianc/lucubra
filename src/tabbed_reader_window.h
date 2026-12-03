@@ -1,5 +1,7 @@
 #pragma once
 #include <QMainWindow>
+#include <QVariantMap>
+#include <QVector>
 
 class ReaderWindow;
 class QStackedWidget;
@@ -24,6 +26,10 @@ private:
     ReaderWindow *readerAt(int index) const;
     void selectTab(int index);
     void closeTab(int index);
+    void reopenClosedTab();
+    QVariantMap readingState(const ReaderWindow *reader) const;
+    void restoreReadingState(ReaderWindow *reader, const QVariantMap &state);
+    QVector<QVariantMap> closedTabs_;
     void toggleTabBar();
     void updateTabBar();
     void updateTheme(const ReaderWindow &reader);

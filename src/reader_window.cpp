@@ -359,7 +359,7 @@ These shortcuts also work on the start screen.</li>
 <li>Use <code>:restore</code> or select <b>0: Restore last session</b> in the start screen’s recent list.</li>
 <li>Each PDF opens in a tab. Use <b>Alt+1–9</b>, <b>Alt+0</b> for tab 10, or <code>:tab 12</code>
 to switch. <b>Shift+Tab</b> or <code>:tabs</code> hides or shows the tab bar. Press <b>x</b> or use
-<code>:tabclose</code> to close the active tab, or use <code>:tabclose 3</code> to close tab 3.</li>
+<code>:tabclose</code> to close the active tab, or use <code>:tabclose 3</code> to close tab 3. <b>Shift+X</b> reopens the last closed tab with its reading settings.</li>
 <li>Type <b>:</b> to enter a command, <b>Tab</b> to complete or cycle through matches,
 <b>Enter</b> to run it, and <b>Esc</b> to cancel. <code>:q</code> or <code>:quit</code> closes the reader.</li>
 </ul>
@@ -1735,6 +1735,11 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     if (focusedPanel && arrow) {
         if (focusedPanel == outlineDock_ || arrow == Qt::Key_Up || arrow == Qt::Key_Down)
             sendNavigationArrow(focusedPanel->widget(), arrow);
+        return true;
+    }
+    if (tabs_ && (text == "X" ||
+            (key->key() == Qt::Key_X && key->modifiers().testFlag(Qt::ShiftModifier)))) {
+        if (!key->isAutoRepeat()) tabs_->reopenClosedTab();
         return true;
     }
     if (tabs_ && key->text() == "x" && tabs_->tabCount() > 0) {
