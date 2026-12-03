@@ -189,9 +189,14 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     const auto uppercase = [key, &text](int code, const QString &letter) {
         return text == letter || (key->key() == code && key->modifiers().testFlag(Qt::ShiftModifier));
     };
+    if (key->key() == Qt::Key_Space && !focusedPanel && document_.pageCount() > 0) {
+        pendingG_.invalidate();
+        showPage(page_ + (key->modifiers().testFlag(Qt::ShiftModifier) ? -1 : 1));
+        return true;
+    }
     if (uppercase(Qt::Key_J, "J") || uppercase(Qt::Key_K, "K")) {
         pendingG_.invalidate();
-        showPage(page_ + (uppercase(Qt::Key_J, "J") ? 1 : -1));
+        moveSection(uppercase(Qt::Key_J, "J"));
         return true;
     }
     if (uppercase(Qt::Key_H, "H") || uppercase(Qt::Key_L, "L")) {

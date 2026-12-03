@@ -321,3 +321,22 @@ bool ReaderWindow::moveChapter(bool forward)
     showPage(destination);
     return true;
 }
+
+bool ReaderWindow::moveSection(bool forward)
+{
+    if (outlineByPage_.isEmpty()) {
+        position_->setText(QStringLiteral("This PDF has no navigable sections."));
+        return false;
+    }
+    // Match the outline indicator's tolerance for destinations rounded to pixels.
+    const double top = view_->bookmarkPosition(page_).y();
+    auto destination = forward ? outlineByPage_.upperBound({page_, top + 0.001})
+                               : outlineByPage_.lowerBound({page_, top - 0.001});
+    if (!forward && destination != outlineByPage_.cbegin()) --destination;
+    else if (!forward || destination == outlineByPage_.cend()) {
+        position_->setText(forward ? QStringLiteral("No next section.") : QStringLiteral("No previous section."));
+        return false;
+    }
+    view_->goToBookmark(destination.key().first, {0, destination.key().second});
+    return true;
+}

@@ -75,6 +75,7 @@ private:
     void completeOpenPath(const QString &text, qsizetype start);
     void showChapterList();
     bool moveChapter(bool forward);
+    bool moveSection(bool forward);
     void commandError(const QString &message);
     Document document_;
     TabbedReaderWindow *tabs_ = nullptr;

@@ -33,10 +33,10 @@ to switch. <b>Shift+Tab</b> or <code>:tabs</code> hides or shows the tab bar. Pr
 <h2>Navigate a PDF</h2>
 <ul>
 <li><b>h j k l</b> scroll left, down, up, and right. <b>d / u</b> scroll half a screen.</li>
-<li><b>J / K</b> go to the next or previous page. <b>gg / G</b> go to the first page or the end.
+<li><b>Space / Shift+Space</b> go to the next or previous page. <b>gg / G</b> go to the first page or the end.
 <b>''</b> swaps the current position with the position before the last jump, including the offset within the page.
 <code>:12</code>, <code>:#12</code>, <code>:p 12</code>, or <code>:page 12</code> go to page 12.</li>
-<li><b>Tab</b> toggles the outline while reading. <b>H / L</b> go to the previous or next chapter start.
+<li><b>Tab</b> toggles the outline while reading. <b>J / K</b> jump to the next or previous outline section, including subsections on the same page. <b>H / L</b> go to the previous or next chapter start.
 <code>:chapter</code> lists chapters. Add <code>3</code>, <code>next</code>, or <code>prev</code> to jump.
 <code>:c</code> is shorthand for <code>:chapter</code>.</li>
 <li><code>:outline</code> and <code>:bookmarks</code> toggle the side panels without moving focus away from the PDF.

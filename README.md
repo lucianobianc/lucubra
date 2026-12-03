@@ -29,7 +29,8 @@ AppImage executable and run it.
 | `:outline`, `:bookmarks` | Toggle the outline or bookmarks panel. |
 | `h` / `j` / `k` / `l` | Scroll left, down, up, or right. |
 | `''` | Toggle between the current reading position and the position before the last jump. |
-| `J` / `K`, `:12` | Go to the next page, previous page, or page 12. |
+| `Space` / `Shift+Space`, `:12` | Go to the next page, previous page, or page 12. |
+| `J` / `K`, `H` / `L` | Jump to the next/previous outline section or previous/next chapter. |
 | `/`, then `n` / `p` | Find text, then go to the next or previous match. |
 | `Tab` | Toggle the outline while reading or autocomplete in the command field. |
 | `+` / `-`, Ctrl + mouse wheel | Zoom in or out. |

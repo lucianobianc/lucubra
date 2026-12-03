@@ -358,6 +358,14 @@ private slots:
         chapter->setExpanded(false);
         QTest::keyClick(scroll, Qt::Key_J, Qt::ShiftModifier);
         QCOMPARE(tree->currentItem(), section);
+        QTest::keyClick(scroll, Qt::Key_K, Qt::ShiftModifier);
+        QCOMPARE(window.currentPage(), 0);
+        QTest::keyClick(scroll, Qt::Key_L, Qt::ShiftModifier);
+        QCOMPARE(window.currentPage(), 3);
+        QTest::keyClick(scroll, Qt::Key_H, Qt::ShiftModifier);
+        QCOMPARE(window.currentPage(), 0);
+        QTest::keyClick(scroll, Qt::Key_J, Qt::ShiftModifier);
+        QCOMPARE(tree->currentItem(), section);
         QVERIFY(chapter->isExpanded());
         QVERIFY(scroll->hasFocus());
         QVERIFY(section->font(0).bold());
@@ -399,6 +407,21 @@ private slots:
         QCOMPARE(tree->currentItem(), tree->topLevelItem(1));
         view->verticalScrollBar()->setValue(0);
         QCOMPARE(tree->currentItem(), tree->topLevelItem(0));
+        QTest::keyClick(view, Qt::Key_J, Qt::ShiftModifier);
+        QCOMPARE(tree->currentItem(), tree->topLevelItem(1));
+        const int sectionTop = view->verticalScrollBar()->value();
+        QVERIFY(sectionTop > 0);
+        QTest::keyClicks(view, "''");
+        QCOMPARE(view->verticalScrollBar()->value(), 0);
+        QTest::keyClicks(view, "''");
+        QCOMPARE(view->verticalScrollBar()->value(), sectionTop);
+        QTest::keyClick(view, Qt::Key_J, Qt::ShiftModifier);
+        QCOMPARE(view->verticalScrollBar()->value(), sectionTop);
+        QTest::keyClick(view, Qt::Key_K, Qt::ShiftModifier);
+        QCOMPARE(tree->currentItem(), tree->topLevelItem(0));
+        const int firstTop = view->verticalScrollBar()->value();
+        QTest::keyClick(view, Qt::Key_K, Qt::ShiftModifier);
+        QCOMPARE(view->verticalScrollBar()->value(), firstTop);
     }
     void fullPageKeysAndPageAliases() {
         ReaderWindow window;
@@ -407,19 +430,28 @@ private slots:
         QApplication::processEvents();
         auto *scroll = window.findChild<QScrollArea *>("pageScroll");
         for (int expected : {1, 2, 2}) {
-            QTest::keyClick(scroll, Qt::Key_J, Qt::ShiftModifier);
+            QTest::keyClick(scroll, Qt::Key_Space);
             QApplication::processEvents();
             QCOMPARE(window.currentPage(), expected);
             auto *view = qobject_cast<DocumentView *>(scroll);
             QCOMPARE(view->pageCanvas(expected)->mapTo(scroll->viewport(), QPoint{}).y(), 0);
         }
         for (int expected : {1, 0, 0}) {
-            QTest::keyClick(scroll, Qt::Key_K, Qt::ShiftModifier);
+            QTest::keyClick(scroll, Qt::Key_Space, Qt::ShiftModifier);
             QApplication::processEvents();
             QCOMPARE(window.currentPage(), expected);
             auto *view = qobject_cast<DocumentView *>(scroll);
             QCOMPARE(view->pageCanvas(expected)->mapTo(scroll->viewport(), QPoint{}).y(), 0);
         }
+        QTest::keyClick(scroll, Qt::Key_J, Qt::ShiftModifier);
+        QCOMPARE(window.currentPage(), 0);
+        QTest::keyClick(scroll, Qt::Key_K, Qt::ShiftModifier);
+        QCOMPARE(window.currentPage(), 0);
+        QTest::keyClicks(scroll, ":");
+        auto *editing = window.findChild<QLineEdit *>("pageCommand");
+        QTest::keyClick(editing, Qt::Key_Space);
+        QCOMPARE(editing->text(), QString(": "));
+        QTest::keyClick(editing, Qt::Key_Escape);
         for (const auto &alias : {"p 2", "page 2", "p #2", "page #2", "#2", "2"}) {
             command(window, "1");
             command(window, alias);
