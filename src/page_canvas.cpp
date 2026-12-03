@@ -121,6 +121,21 @@ QString PageCanvas::selectedText() const
     return text;
 }
 
+std::optional<Annotation> PageCanvas::selectionHighlight() const
+{
+    if (selectionEnd_ < 0) return std::nullopt;
+    Annotation mark{page_, Annotation::Kind::TextHighlight, color_, penWidth_, {}, {}};
+    const auto [first, last] = std::minmax(selectionAnchor_, selectionEnd_);
+    for (int i = first; i <= last; ++i) {
+        const QRectF bounds = glyphs_[i].bounds.intersected(QRectF(0, 0, 1, 1));
+        if (bounds.isEmpty()) continue;
+        mark.points.append(bounds.topLeft());
+        mark.points.append(bounds.bottomRight());
+    }
+    if (mark.points.isEmpty()) return std::nullopt;
+    return mark;
+}
+
 int PageCanvas::nearestGlyph(QPointF point, double maximumDistance) const
 {
     point = pageTransform().inverted().map(point);
@@ -153,7 +168,15 @@ void PageCanvas::paintAnnotation(QPainter &painter, const Annotation &mark) cons
 {
     if (mark.page != page_ || mark.points.size() < 2) return;
     auto pixel = [this](QPointF p) { return QPointF(p.x() * pageSize_.width(), p.y() * pageSize_.height()); };
-    if (mark.kind == Annotation::Kind::Highlight) {
+    if (mark.kind == Annotation::Kind::TextHighlight) {
+        QPainterPath selection;
+        selection.setFillRule(Qt::WindingFill);
+        for (int i = 1; i < mark.points.size(); i += 2)
+            selection.addRect(QRectF(pixel(mark.points[i - 1]), pixel(mark.points[i])).normalized());
+        QColor color = mark.color;
+        color.setAlpha(85);
+        painter.fillPath(selection, color);
+    } else if (mark.kind == Annotation::Kind::Highlight) {
         QColor color = mark.color;
         color.setAlpha(85);
         painter.fillRect(QRectF(pixel(mark.points.first()), pixel(mark.points.last())).normalized(), color);
@@ -281,7 +304,12 @@ void PageCanvas::eraseAt(QPointF point)
         const auto &mark = marks_[i];
         if (mark.page != page_ || mark.points.size() < 2) continue;
         bool hit = false;
-        if (mark.kind != Annotation::Kind::Ink) {
+        if (mark.kind == Annotation::Kind::TextHighlight) {
+            for (int j = 1; j < mark.points.size() && !hit; j += 2) {
+                hit = QRectF(pixel(mark.points[j - 1]), pixel(mark.points[j])).normalized()
+                    .adjusted(-4, -4, 4, 4).contains(point);
+            }
+        } else if (mark.kind != Annotation::Kind::Ink) {
             hit = QRectF(pixel(mark.points.first()), pixel(mark.points.last())).normalized()
                 .adjusted(-4, -4, 4, 4).contains(point);
         } else {

@@ -39,12 +39,13 @@ bool AnnotationStore::load(const QString &path, const QString &fingerprint, int 
         mark.page = object["page"].toInt(-1);
         const auto kind = object["kind"].toString();
         mark.kind = kind == "highlight" ? Annotation::Kind::Highlight :
+            kind == "text-highlight" ? Annotation::Kind::TextHighlight :
             kind == "text" ? Annotation::Kind::Text : Annotation::Kind::Ink;
         mark.text = object["text"].toString();
         mark.color = QColor(object["color"].toString());
         mark.width = object["width"].toDouble(-1);
         bool valid = object["points"].isArray() && mark.page >= 0 && mark.page < pageCount &&
-            (kind == "highlight" || kind == "ink" || kind == "text") && mark.color.isValid() &&
+            (kind == "highlight" || kind == "text-highlight" || kind == "ink" || kind == "text") && mark.color.isValid() &&
             std::isfinite(mark.width) && mark.width > 0 && mark.width <= 0.1;
         for (const auto &pointValue : object["points"].toArray()) {
             const auto point = pointValue.toArray();
@@ -53,7 +54,10 @@ bool AnnotationStore::load(const QString &path, const QString &fingerprint, int 
             valid = valid && x >= 0 && x <= 1 && y >= 0 && y <= 1;
             mark.points.append({x, y});
         }
-        valid = valid && (mark.kind != Annotation::Kind::Ink ? mark.points.size() == 2 : mark.points.size() >= 2)
+        const bool validPointCount = mark.kind == Annotation::Kind::Ink ? mark.points.size() >= 2 :
+            mark.kind == Annotation::Kind::TextHighlight ? mark.points.size() >= 2 && mark.points.size() % 2 == 0 :
+            mark.points.size() == 2;
+        valid = valid && validPointCount
             && (mark.kind != Annotation::Kind::Text || (!mark.text.trimmed().isEmpty() && mark.text.size() <= 10000));
         if (!valid) {
             error = QStringLiteral("The annotations contain invalid data. The file will not be overwritten.");
@@ -103,6 +107,7 @@ bool AnnotationStore::save(const QString &path, const QString &fingerprint, QStr
         for (const auto &point : mark.points) points.append(QJsonArray{point.x(), point.y()});
         marks.append(QJsonObject{{"page", mark.page},
             {"kind", mark.kind == Annotation::Kind::Highlight ? "highlight" :
+                mark.kind == Annotation::Kind::TextHighlight ? "text-highlight" :
                 mark.kind == Annotation::Kind::Text ? "text" : "ink"},
             {"text", mark.text}, {"color", mark.color.name(QColor::HexArgb)}, {"width", mark.width}, {"points", points}});
     }

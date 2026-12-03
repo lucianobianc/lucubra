@@ -308,9 +308,12 @@ void DocumentView::setTheme(PageCanvas::Theme theme)
 
 void DocumentView::setTool(PageCanvas::Tool tool)
 {
+    const auto highlight = tool == PageCanvas::Tool::Highlight && textSelectionPage_
+        ? textSelectionPage_->selectionHighlight() : std::nullopt;
     if (tool != PageCanvas::Tool::Navigate) clearTextSelection();
     tool_ = tool;
     for (auto *canvas : pages_) canvas->setTool(tool);
+    if (highlight) emit annotationCreated(*highlight);
 }
 
 QString DocumentView::selectedText() const

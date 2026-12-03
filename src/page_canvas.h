@@ -4,6 +4,7 @@
 #include <QWidget>
 #include <QImage>
 #include <QTransform>
+#include <optional>
 
 class PageCanvas : public QWidget {
     Q_OBJECT
@@ -26,6 +27,7 @@ public:
     void setTextGlyphs(QVector<TextGlyph> glyphs);
     void clearTextSelection();
     QString selectedText() const;
+    std::optional<Annotation> selectionHighlight() const;
     void setSearchHighlight(QRectF bounds);
     QRectF mapPageRect(QRectF bounds) const;
     QPointF normalized(const QPointF &point) const;

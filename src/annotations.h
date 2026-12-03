@@ -7,7 +7,7 @@
 
 // Coordinates and pen width are fractions of the page, independent of zoom.
 struct Annotation {
-    enum class Kind { Highlight, Ink, Text };
+    enum class Kind { Highlight, Ink, Text, TextHighlight };
     int page = 0;
     Kind kind = Kind::Ink;
     QColor color = QColor("#e5b93f");

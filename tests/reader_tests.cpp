@@ -1093,6 +1093,57 @@ private slots:
         QTest::keyClick(view, Qt::Key_Escape);
         QVERIFY(view->selectedText().isEmpty());
     }
+    void highlightAppliesToSelectedText() {
+        const auto path = directory_.filePath("text-highlight.pdf");
+        {
+            QPdfWriter writer(path);
+            writer.setResolution(96);
+            QPainter painter(&writer);
+            painter.drawText(80, 100, "First line");
+            painter.drawText(80, 180, "Second line");
+        }
+        Document document;
+        QString error;
+        QVERIFY(document.open(path, error));
+        const auto glyphs = document.textGlyphs(0);
+        QVERIFY(glyphs.size() > 2);
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(path));
+        auto *view = window.findChild<DocumentView *>();
+        auto *page = view->pageCanvas(0);
+        const auto pixel = [page](QPointF position) {
+            return QPoint(qRound(position.x() * page->width()), qRound(position.y() * page->height()));
+        };
+        const auto start = glyphs.first().bounds.center();
+        const auto end = glyphs.last().bounds.center();
+        drag(*page, pixel(start), pixel(end));
+        QCOMPARE(view->selectedText(), QString("First line\nSecond line"));
+        auto *menu = window.findChild<QMenu *>("annotationMenu");
+        QTest::keyClicks(view, "a");
+        QVERIFY(menu->isVisible());
+        QToolButton *highlight = nullptr;
+        for (auto *button : menu->findChildren<QToolButton *>()) {
+            if (button->defaultAction() == action(window, "Highlight")) highlight = button;
+        }
+        QVERIFY(highlight);
+        QTest::mouseClick(highlight, Qt::LeftButton);
+        QVERIFY(view->selectedText().isEmpty());
+        AnnotationStore store;
+        QVERIFY2(store.load(path, document.fingerprint(), 1, error), qPrintable(error));
+        QCOMPARE(store.items.size(), 1);
+        QCOMPARE(store.items.first().kind, Annotation::Kind::TextHighlight);
+        QCOMPARE(store.items.first().points.size(), glyphs.size() * 2);
+        action(window, "Eraser")->trigger();
+        QSignalSpy erased(view, &DocumentView::annotationEraseRequested);
+        QTest::mouseClick(page, Qt::LeftButton, Qt::NoModifier, pixel((start + end) / 2));
+        QCOMPARE(erased.count(), 0);
+        QTest::mouseClick(page, Qt::LeftButton, Qt::NoModifier, pixel(end));
+        QCOMPARE(erased.count(), 1);
+        action(window, "Undo")->trigger();
+        QVERIFY(store.load(path, document.fingerprint(), 1, error));
+        QCOMPARE(store.items.size(), 1);
+    }
     void tabCompletesOpenPaths() {
         QVERIFY(QDir(directory_.path()).mkdir("a folder"));
         const auto folder = directory_.filePath("a folder");
