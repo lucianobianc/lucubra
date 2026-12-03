@@ -543,6 +543,21 @@ private slots:
         QVERIFY(input->isVisible());
         QCOMPARE(window.currentPage(), 0);
     }
+    void zoomCommandSetsExactPercentage() {
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        auto *view = window.findChild<DocumentView *>();
+        const int width = view->pageCanvas(0)->width();
+        command(window, "zoom 175%");
+        QVERIFY(std::abs(view->pageCanvas(0)->width() - width * 1.75) <= 2);
+        command(window, "z %125");
+        QVERIFY(std::abs(view->pageCanvas(0)->width() - width * 1.25) <= 2);
+        const int unchanged = view->pageCanvas(0)->width();
+        command(window, "z 601");
+        QCOMPARE(view->pageCanvas(0)->width(), unchanged);
+        QVERIFY(window.findChild<QLineEdit *>("pageCommand")->isVisible());
+    }
     void controlWheelZoomsPastThreeHundredPercent() {
         ReaderWindow window;
         activate(window);

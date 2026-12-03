@@ -31,6 +31,7 @@ AppImage executable and run it.
 | `/`, then `n` / `p` | Find text, then go to the next or previous match. |
 | `Tab` | Toggle the outline while reading or autocomplete in the command field. |
 | `+` / `-`, Ctrl + mouse wheel | Zoom in or out. |
+| `:zoom 150%`, `:z 150` | Set zoom to a percentage from 50% to 600%. |
 | `1` / `2`, `r` / `R`, `t` | Switch page layout, rotate, or cycle reading themes. |
 | `Alt+1`–`Alt+9`, `:tab 3` | Switch PDF tabs. |
 | `Shift+Tab`, `:tabs` | Toggle the tab bar. |

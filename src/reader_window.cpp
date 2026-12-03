@@ -324,7 +324,8 @@ In find mode, <b>n / p</b> move to the next or previous match and <b>Esc</b> exi
 </ul>
 <h2>Change the view</h2>
 <ul>
-<li><b>+ / −</b> or <b>Ctrl + mouse wheel</b> zooms in or out.</li>
+<li><b>+ / −</b> or <b>Ctrl + mouse wheel</b> zooms in or out.
+Use <code>:zoom 150%</code> or <code>:z 150</code> to set a percentage.</li>
 <li><b>1 / 2</b> or <code>:single</code> / <code>:double</code> switches between one and two pages.</li>
 <li><b>r / R</b> or <code>:rotate right</code> / <code>:rotate left</code> rotates 90° clockwise or counterclockwise.
 <code>:rotate</code> also rotates clockwise. Both directions are available in the toolbox.</li>
@@ -1188,7 +1189,7 @@ void ReaderWindow::completeCommand()
     if (!completingArgument) {
         candidates = {"bookmark", "bookmarks", "chapter", "dbookmark", "double", "gbookmark", "help", "open", "outline", "page", "quit",
             "recents", "restore", "rotate", "rbookmark", "save", "single", "tab", "tabclose", "tabs", "theme", "wq", "write",
-            "b", "c", "db", "gb", "h", "o", "p", "q", "rb", "s", "t", "w"};
+            "zoom", "b", "c", "db", "gb", "h", "o", "p", "q", "rb", "s", "t", "w", "z"};
     } else {
         const auto name = match.captured(2);
         if (name == "rotate") candidates = {"right", "left"};
@@ -1311,6 +1312,24 @@ void ReaderWindow::executeCommand()
             if (document_.pageCount() == 0) updateStatus();
             return;
         }
+    }
+    if (name == "z" || name == "zoom") {
+        if (document_.pageCount() == 0) { commandError(QStringLiteral("Open a PDF first.")); return; }
+        QString percentage = argument;
+        if (percentage.startsWith('%')) percentage.remove(0, 1);
+        else if (percentage.endsWith('%')) percentage.chop(1);
+        bool valid = false;
+        const int value = percentage.toInt(&valid);
+        const int minimum = qRound(DocumentView::MinimumZoom * 100);
+        const int maximum = qRound(DocumentView::MaximumZoom * 100);
+        if (!valid || value < minimum || value > maximum) {
+            commandError(QStringLiteral("Enter a zoom percentage from %1 to %2.").arg(minimum).arg(maximum));
+            return;
+        }
+        command_->hide();
+        setZoom(value / 100.0);
+        view_->setFocus();
+        return;
     }
     if (name == "rotate") {
         if (!argument.isEmpty() && argument != "right" && argument != "left") {
