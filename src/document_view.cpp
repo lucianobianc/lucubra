@@ -9,7 +9,7 @@ constexpr int PageMargin = 18;
 constexpr int PageGap = 16;
 }
 
-DocumentView::DocumentView(QWidget *parent) : QScrollArea(parent), pagesWidget_(new QWidget)
+DocumentView::DocumentView(QWidget *parent) : QScrollArea(parent), renderer_(this), pagesWidget_(new QWidget)
 {
     setObjectName("pageScroll");
     setAlignment(Qt::AlignHCenter | Qt::AlignTop);
@@ -23,6 +23,20 @@ DocumentView::DocumentView(QWidget *parent) : QScrollArea(parent), pagesWidget_(
         updateCurrentPage();
         renderTimer_.start(0);
     });
+    connect(&renderer_, &PageRenderer::finished, this,
+        [this](int page, PageCanvas::Theme theme, QImage original, QImage display, bool cancelled) {
+            pendingPage_ = -1;
+            if (!cancelled) {
+                if (original.isNull() || display.isNull()) {
+                    failedPages_.insert(page);
+                    emit renderFailed();
+                } else {
+                    pageCanvas(page)->setRenderedImages(std::move(original), std::move(display), theme);
+                    rendered_.insert(page, {pendingSize_, theme});
+                }
+            }
+            updateVisiblePages();
+        });
     viewport()->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(viewport(), &QWidget::customContextMenuRequested, this, [this](QPoint point) {
         emit annotationToolsRequested(viewport()->mapToGlobal(point));
@@ -32,6 +46,9 @@ DocumentView::DocumentView(QWidget *parent) : QScrollArea(parent), pagesWidget_(
 void DocumentView::setDocument(const Document *document)
 {
     renderTimer_.stop();
+    renderer_.setDocument(document ? document->path() : QString{});
+    rendered_.clear();
+    failedPages_.clear();
     positioning_ = true;
     textSelectionPage_ = nullptr;
     searchHighlightPage_ = nullptr;
@@ -76,30 +93,25 @@ void DocumentView::setDocument(const Document *document)
 
 void DocumentView::layoutPages()
 {
-    struct Row {
-        int first;
-        int count;
-        int width;
-        int height;
-    };
-    QVector<Row> rows;
+    rows_.clear();
     int widest = 0;
     for (int i = 0; i < pages_.size(); ++i) {
         // Keep the requested page scale even if rendering reaches its pixel limit.
         pages_[i]->preparePage(i, Document::displaySize(pageSizes_[i], zoom_), quarterTurns_);
         const QSize size = pages_[i]->size();
         if (twoPageView_ && i >= 2 && i % 2 == 0) {
-            auto &row = rows.last();
+            auto &row = rows_.last();
             ++row.count;
             row.width += PageGap + size.width();
             row.height = std::max(row.height, size.height());
         } else {
-            rows.append({i, 1, size.width(), size.height()});
+            rows_.append({i, 1, size.width(), size.height()});
         }
-        widest = std::max(widest, rows.last().width);
+        widest = std::max(widest, rows_.last().width);
     }
     int top = PageMargin;
-    for (const auto &row : rows) {
+    for (auto &row : rows_) {
+        row.top = top;
         int left = PageMargin + (widest - row.width) / 2;
         for (int i = row.first; i < row.first + row.count; ++i) {
             auto *canvas = pages_[i];
@@ -215,6 +227,7 @@ void DocumentView::setZoom(double zoom)
 {
     zoom = std::clamp(zoom, MinimumZoom, MaximumZoom);
     if (zoom_ == zoom) return;
+    failedPages_.clear();
     zoom_ = zoom;
     relayoutAtCurrentPage();
 }
@@ -240,35 +253,59 @@ void DocumentView::relayoutAtCurrentPage()
     updateVisiblePages();
 }
 
+QVector<int> DocumentView::visiblePages() const
+{
+    const int top = verticalScrollBar()->value();
+    const int bottom = top + viewport()->height();
+    const auto first = std::lower_bound(rows_.cbegin(), rows_.cend(), top,
+        [](const PageRow &row, int y) { return row.top + row.height <= y; });
+    QVector<int> visible;
+    for (auto row = first; row != rows_.cend() && row->top < bottom; ++row) {
+        for (int i = row->first; i < row->first + row->count; ++i) {
+            if (pages_[i]->y() + pages_[i]->height() > top) visible.append(i);
+        }
+    }
+    return visible;
+}
+
 void DocumentView::updateVisiblePages()
 {
     if (!document_ || pages_.isEmpty()) return;
-    const int top = verticalScrollBar()->value();
-    const int bottom = top + viewport()->height();
-    int first = -1;
-    int last = -1;
-    for (int i = 0; i < pages_.size(); ++i) {
-        const auto *canvas = pages_[i];
-        if (canvas->y() < bottom && canvas->y() + canvas->height() > top) {
-            if (first < 0) first = i;
-            last = i;
-        }
+    auto visible = visiblePages();
+    if (visible.isEmpty()) return;
+    const int first = std::max(0, visible.first() - 1);
+    const int last = std::min(int(pages_.size()) - 1, visible.last() + 1);
+    // Only pages with cached images need eviction checks.
+    for (auto entry = rendered_.begin(); entry != rendered_.end();) {
+        auto *canvas = pages_[entry.key()];
+        if ((entry.key() < first || entry.key() > last) && !canvas->isDrawing()) {
+            canvas->releaseImage();
+            entry = rendered_.erase(entry);
+        } else ++entry;
     }
-    if (first < 0) return;
-    // Include one neighbor on either side so crossing a page boundary is smooth.
-    first = std::max(0, first - 1);
-    last = std::min(int(pages_.size()) - 1, last + 1);
-    for (int i = 0; i < pages_.size(); ++i) {
-        auto *canvas = pages_[i];
-        if (i < first || i > last) {
-            if (!canvas->hasImage()) continue;
-            // A mouse drag owns its page until release, even when it leaves view.
-            if (!canvas->isDrawing()) canvas->releaseImage();
-        } else if (!canvas->hasImage()) {
-            const auto image = document_->render(i, zoom_);
-            if (image.isNull()) emit renderFailed();
-            else canvas->setImage(image);
-        }
+    if (pendingPage_ >= 0) {
+        if (pendingPage_ < first || pendingPage_ > last || pendingTheme_ != theme_ ||
+            pendingSize_ != Document::rasterSize(pageSizes_[pendingPage_], zoom_))
+            renderer_.cancel();
+        return;
+    }
+    // Render the active visible page first, then other visible pages, then neighbors.
+    if (visible.removeOne(currentPage_)) visible.prepend(currentPage_);
+    if (first < visible.first() && !visible.contains(first)) visible.append(first);
+    if (!visible.contains(last)) visible.append(last);
+    for (int page : visible) {
+        const QSize size = Document::rasterSize(pageSizes_[page], zoom_);
+        const auto cached = rendered_.constFind(page);
+        if (failedPages_.contains(page) ||
+            (cached != rendered_.cend() && cached->size == size && cached->theme == theme_))
+            continue;
+        QImage original;
+        if (cached != rendered_.cend() && cached->size == size) original = pages_[page]->originalImage();
+        pendingPage_ = page;
+        pendingSize_ = size;
+        pendingTheme_ = theme_;
+        renderer_.request(page, zoom_, theme_, std::move(original));
+        return;
     }
 }
 
@@ -285,7 +322,7 @@ void DocumentView::updateCurrentPage()
     const int bottom = top + viewport()->height();
     int bestPage = -1;
     int bestHeight = 0;
-    for (int i = 0; i < pages_.size(); ++i) {
+    for (int i : visiblePages()) {
         const auto *canvas = pages_[i];
         const int visibleHeight = std::min(bottom, canvas->y() + canvas->height()) - std::max(top, canvas->y());
         if (visibleHeight > bestHeight ||
@@ -329,8 +366,10 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event)
 
 void DocumentView::setTheme(PageCanvas::Theme theme)
 {
+    if (theme_ == theme) return;
     theme_ = theme;
-    for (auto *canvas : pages_) canvas->setTheme(theme);
+    failedPages_.clear();
+    updateVisiblePages();
 }
 
 void DocumentView::setTool(PageCanvas::Tool tool)

@@ -29,14 +29,21 @@ int Document::pageCount() const { return pdf_ ? pdf_->numPages() : 0; }
 
 QImage Document::render(int index, double zoom) const
 {
-    if (!pdf_ || index < 0 || index >= pageCount()) return {};
-    auto page = pdf_->page(index);
+    return renderPage(pdf_.get(), index, zoom);
+}
+
+QImage Document::renderPage(Poppler::Document *document, int index, double zoom,
+    Poppler::Page::ShouldAbortQueryFunc shouldAbort, const QVariant &payload)
+{
+    if (!document || index < 0 || index >= document->numPages()) return {};
+    auto page = document->page(index);
     if (!page) return {};
     const QSize size = rasterSize(page->pageSizeF(), zoom);
     const QSizeF points = page->pageSizeF();
     if (points.isEmpty()) return {};
     const double dpi = std::min(size.width() * 72 / points.width(), size.height() * 72 / points.height());
-    return page->renderToImage(dpi, dpi);
+    return page->renderToImage(dpi, dpi, -1, -1, -1, -1, Poppler::Page::Rotate0,
+        nullptr, nullptr, shouldAbort, payload);
 }
 
 QSizeF Document::pageSize(int index) const

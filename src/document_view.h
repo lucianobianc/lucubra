@@ -1,6 +1,9 @@
 #pragma once
 #include "document.h"
 #include "page_canvas.h"
+#include "page_renderer.h"
+#include <QHash>
+#include <QSet>
 #include <QScrollArea>
 #include <QTimer>
 
@@ -33,6 +36,7 @@ public:
     void clearSearchHighlight();
     int currentPage() const { return currentPage_; }
     PageCanvas *pageCanvas(int page) const;
+    bool isRendering() const { return pendingPage_ >= 0 || renderTimer_.isActive(); }
 signals:
     void currentPageChanged(int page);
     void zoomRequested(double steps);
@@ -56,7 +60,26 @@ private:
     void layoutPages();
     void relayoutAtCurrentPage();
     void revealPageHorizontally(const PageCanvas *canvas);
+    QVector<int> visiblePages() const;
     void updateVisiblePages();
+    struct PageRow {
+        int first;
+        int count;
+        int width;
+        int height;
+        int top = 0;
+    };
+    struct RenderState {
+        QSize size;
+        PageCanvas::Theme theme;
+    };
+    QVector<PageRow> rows_;
+    QHash<int, RenderState> rendered_;
+    QSet<int> failedPages_;
+    PageRenderer renderer_;
+    int pendingPage_ = -1;
+    QSize pendingSize_;
+    PageCanvas::Theme pendingTheme_ = PageCanvas::Theme::Light;
     void updateCurrentPage();
     void setCurrentPage(int page);
     QWidget *pagesWidget_;

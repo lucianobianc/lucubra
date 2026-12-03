@@ -67,6 +67,10 @@ private:
         QFile file(path);
         return file.open(QIODevice::WriteOnly) && file.write(pdf) == pdf.size();
     }
+    static void waitForRendering(DocumentView *view) {
+        if (!view->isRendering()) return;
+        QTRY_VERIFY_WITH_TIMEOUT(!view->isRendering(), 10000);
+    }
     static void command(ReaderWindow &window, const QString &text, std::function<void()> dialogAction = {}) {
         auto *scroll = window.findChild<QScrollArea *>("pageScroll");
         auto *input = window.findChild<QLineEdit *>("pageCommand");
@@ -78,8 +82,10 @@ private:
         if (dialogAction) QTimer::singleShot(0, std::move(dialogAction));
         QTest::keyClick(input, Qt::Key_Return);
         QApplication::processEvents();
+        waitForRendering(window.findChild<DocumentView *>());
     }
     static QAction *action(ReaderWindow &window, const QString &text) {
+        waitForRendering(window.findChild<DocumentView *>());
         for (auto *candidate : window.findChildren<QAction *>())
             if (candidate->text() == text) return candidate;
         return nullptr;
@@ -91,6 +97,12 @@ private:
         QApplication::processEvents();
     }
     static void drag(PageCanvas &canvas, QPoint from, QPoint to) {
+        for (auto *parent = canvas.parentWidget(); parent; parent = parent->parentWidget()) {
+            if (auto *view = qobject_cast<DocumentView *>(parent)) {
+                waitForRendering(view);
+                break;
+            }
+        }
         QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, from);
         QTest::mouseMove(&canvas, to);
         QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, to);
@@ -651,8 +663,8 @@ private slots:
         const QRect viewport = view->viewport()->rect();
         QVERIFY(viewport.intersects(QRect(first->mapTo(view->viewport(), QPoint{}), first->size())));
         QVERIFY(viewport.intersects(QRect(second->mapTo(view->viewport(), QPoint{}), second->size())));
-        QVERIFY(first->hasImage());
-        QVERIFY(second->hasImage());
+        QTRY_VERIFY(first->hasImage());
+        QTRY_VERIFY(second->hasImage());
         const int oldScroll = view->verticalScrollBar()->value();
         QTest::keyClicks(view, "j");
         QCOMPARE(view->verticalScrollBar()->value(), oldScroll + 48);
@@ -715,12 +727,12 @@ private slots:
         view.show();
         view.setDocument(&document);
         QApplication::processEvents();
-        QVERIFY(view.pageCanvas(0)->hasImage());
+        QTRY_VERIFY(view.pageCanvas(0)->hasImage());
         QVERIFY(!view.pageCanvas(10)->hasImage());
         view.goToPage(10);
         QApplication::processEvents();
         QCOMPARE(view.currentPage(), 10);
-        QVERIFY(view.pageCanvas(10)->hasImage());
+        QTRY_VERIFY(view.pageCanvas(10)->hasImage());
         QVERIFY(!view.pageCanvas(0)->hasImage());
         int loaded = 0;
         for (auto *canvas : view.findChildren<PageCanvas *>()) if (canvas->hasImage()) ++loaded;
@@ -744,8 +756,64 @@ private slots:
         QCOMPARE(view.pageCanvas(0)->geometry().center().x(), view.pageCanvas(1)->geometry().center().x());
         view.resize(1000, 900);
         QApplication::processEvents();
-        QVERIFY(view.pageCanvas(0)->hasImage());
-        QVERIFY(view.pageCanvas(1)->hasImage());
+        QTRY_VERIFY(view.pageCanvas(0)->hasImage());
+        QTRY_VERIFY(view.pageCanvas(1)->hasImage());
+    }
+    void renderingReusesRastersAndRejectsObsoleteResults() {
+        Document document;
+        QString error;
+        QVERIFY(document.open(pdf_, error));
+        DocumentView view;
+        view.resize(700, 600);
+        view.show();
+        view.setZoom(3);
+        view.setDocument(&document);
+        QVERIFY(view.isRendering());
+        waitForRendering(&view);
+        auto *page = view.pageCanvas(0);
+        const auto originalKey = page->originalImage().cacheKey();
+        QSignalSpy finished(view.findChild<PageRenderer *>(), &PageRenderer::finished);
+        view.setTwoPageView(true);
+        view.rotatePages(1);
+        view.setTwoPageView(false);
+        waitForRendering(&view);
+        QCOMPARE(page->originalImage().cacheKey(), originalKey);
+        QCOMPARE(finished.count(), 0);
+
+        // Filtering uses the existing raster and returns to the original colors exactly.
+        view.setTheme(PageCanvas::Theme::Dark);
+        QVERIFY(view.isRendering());
+        QCOMPARE(finished.count(), 0);
+        waitForRendering(&view);
+        QCOMPARE(page->originalImage().cacheKey(), originalKey);
+        view.setTheme(PageCanvas::Theme::Light);
+        waitForRendering(&view);
+        QCOMPARE(page->originalImage().cacheKey(), originalKey);
+
+        // Replace the document while a high-resolution job and a theme change are pending.
+        view.setZoom(6);
+        view.setTheme(PageCanvas::Theme::Burgundy);
+        const auto replacement = directory_.filePath("replacement-render.pdf");
+        QVERIFY(writePdf(replacement, {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 150] /Resources << >> >>"
+        }));
+        QVERIFY(document.open(replacement, error));
+        view.setDocument(&document);
+        view.setZoom(1);
+        view.setTheme(PageCanvas::Theme::Light);
+        waitForRendering(&view);
+        QCOMPARE(view.findChildren<PageCanvas *>().size(), 1);
+        QCOMPARE(view.pageCanvas(0)->originalImage(), document.render(0, 1));
+        QCOMPARE(view.currentPage(), 0);
+
+        // Destroying a view cancels its worker before its resources are released.
+        auto *closing = new DocumentView;
+        closing->setDocument(&document);
+        closing->setZoom(6);
+        closing->setTheme(PageCanvas::Theme::Dark);
+        delete closing;
     }
     void floatingIconToolsAndThemes() {
         ReaderWindow window;

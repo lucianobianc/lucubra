@@ -13,6 +13,7 @@ pkg_check_modules(Poppler REQUIRED IMPORTED_TARGET poppler-qt6)
 add_library(reader_core
   src/document.cpp
   src/annotations.cpp
+  src/page_renderer.cpp
   src/page_canvas.cpp
   src/document_view.cpp
   src/icons.cpp

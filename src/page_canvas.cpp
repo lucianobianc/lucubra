@@ -3,6 +3,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <algorithm>
+#include <array>
 #include <limits>
 
 PageCanvas::PageCanvas(QWidget *parent) : QWidget(parent)
@@ -19,18 +20,27 @@ void PageCanvas::setPage(QImage image, int page)
 
 void PageCanvas::preparePage(int page, QSize size, int quarterTurns)
 {
-    releaseImage();
+    drawing_ = false;
     selectingText_ = false;
     page_ = page;
     quarterTurns_ = quarterTurns;
     pageSize_ = size.expandedTo(QSize(1, 1));
     setFixedSize(quarterTurns_ % 2 == 0 ? pageSize_ : pageSize_.transposed());
+    update();
 }
 
 void PageCanvas::setImage(QImage image)
 {
     original_ = std::move(image);
     display_ = applyTheme(original_, theme_);
+    update();
+}
+
+void PageCanvas::setRenderedImages(QImage original, QImage display, Theme theme)
+{
+    original_ = std::move(original);
+    display_ = std::move(display);
+    theme_ = theme;
     update();
 }
 
@@ -42,22 +52,30 @@ void PageCanvas::releaseImage()
     update();
 }
 
-QImage PageCanvas::applyTheme(const QImage &source, Theme theme)
+QImage PageCanvas::applyTheme(const QImage &source, Theme theme, const std::function<bool()> &shouldAbort)
 {
+    if (source.isNull()) return {};
     auto result = source.convertToFormat(QImage::Format_RGB32);
     if (theme == Theme::Light) return result;
     const QColor paper = theme == Theme::Dark ? QColor("#202329") :
         theme == Theme::Sepia ? QColor("#ead9b5") : QColor("#301b29");
     const QColor ink = theme == Theme::Dark ? QColor("#dadde3") :
         theme == Theme::Sepia ? QColor("#463627") : QColor("#e4bcc5");
-    // Map luminance to paper/ink colors. Only the PDF raster is transformed.
+    const auto mappedColor = [&paper, &ink](int red, int green, int blue) {
+        const double light = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+        return qRgb(qRound(ink.red() + light * (paper.red() - ink.red())),
+            qRound(ink.green() + light * (paper.green() - ink.green())),
+            qRound(ink.blue() + light * (paper.blue() - ink.blue())));
+    };
+    std::array<QRgb, 256> grayColors;
+    for (int i = 0; i < 256; ++i) grayColors[i] = mappedColor(i, i, i);
+    // Grayscale text and scanned pages reuse the exact same color mapping.
     for (int y = 0; y < result.height(); ++y) {
+        if (shouldAbort && shouldAbort()) return {};
         auto *row = reinterpret_cast<QRgb *>(result.scanLine(y));
         for (int x = 0; x < result.width(); ++x) {
-            const double light = (0.2126 * qRed(row[x]) + 0.7152 * qGreen(row[x]) + 0.0722 * qBlue(row[x])) / 255;
-            row[x] = qRgb(qRound(ink.red() + light * (paper.red() - ink.red())),
-                qRound(ink.green() + light * (paper.green() - ink.green())),
-                qRound(ink.blue() + light * (paper.blue() - ink.blue())));
+            const int red = qRed(row[x]), green = qGreen(row[x]), blue = qBlue(row[x]);
+            row[x] = red == green && green == blue ? grayColors[red] : mappedColor(red, green, blue);
         }
     }
     return result;

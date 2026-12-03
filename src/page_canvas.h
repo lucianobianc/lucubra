@@ -5,6 +5,7 @@
 #include <QImage>
 #include <QTransform>
 #include <optional>
+#include <functional>
 
 class PageCanvas : public QWidget {
     Q_OBJECT
@@ -16,6 +17,8 @@ public:
     void preparePage(int page, QSize size, int quarterTurns = 0);
     void setImage(QImage image);
     void releaseImage();
+    const QImage &originalImage() const { return original_; }
+    void setRenderedImages(QImage original, QImage display, Theme theme);
     bool hasImage() const { return !original_.isNull(); }
     bool isDrawing() const { return drawing_; }
     int pageNumber() const { return page_; }
@@ -31,7 +34,8 @@ public:
     void setSearchHighlight(QRectF bounds);
     QRectF mapPageRect(QRectF bounds) const;
     QPointF normalized(const QPointF &point, bool clampToPage = true) const;
-    static QImage applyTheme(const QImage &source, Theme theme);
+    static QImage applyTheme(const QImage &source, Theme theme,
+        const std::function<bool()> &shouldAbort = {});
 signals:
     void pageActivated(int page);
     void textSelectionRequested();

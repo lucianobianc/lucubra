@@ -15,6 +15,8 @@ public:
     bool open(const QString &path, QString &error);
     int pageCount() const;
     QImage render(int page, double zoom) const;
+    static QImage renderPage(Poppler::Document *document, int page, double zoom,
+        Poppler::Page::ShouldAbortQueryFunc shouldAbort = nullptr, const QVariant &payload = {});
     QSizeF pageSize(int page) const;
     QVector<TextGlyph> textGlyphs(int page) const;
     QList<QRectF> findText(int page, const QString &query) const;
