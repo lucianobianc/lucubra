@@ -42,17 +42,15 @@ void ReaderWindow::populateOutline()
     activeOutlineItem_ = nullptr;
     outlineByPage_.clear();
     outlineTree_->clear();
-    std::function<void(const QVector<Poppler::OutlineItem> &, QTreeWidgetItem *, int)> append;
+    std::function<void(const QVector<OutlineEntry> &, QTreeWidgetItem *, int)> append;
     append = [&](const auto &items, QTreeWidgetItem *parent, int depth) {
         for (const auto &entry : items) {
             auto *item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(outlineTree_);
-            item->setText(0, entry.name());
-            const auto destination = entry.destination();
-            const int page = destination && entry.externalFileName().isEmpty() && entry.uri().isEmpty()
-                ? destination->pageNumber() - 1 : -1;
+            item->setText(0, entry.title);
+            const int page = entry.page;
             if (page >= 0 && page < document_.pageCount()) {
                 item->setData(0, Qt::UserRole, page);
-                const double top = destination->isChangeTop() ? std::clamp(destination->top(), 0.0, 1.0) : 0.0;
+                const double top = entry.top;
                 item->setData(0, Qt::UserRole + 1, top);
                 const auto key = qMakePair(page, top);
                 const auto previous = outlineByPage_.constFind(key);
@@ -63,7 +61,7 @@ void ReaderWindow::populateOutline()
                 item->setData(0, Qt::UserRole, -1);
                 item->setFlags(item->flags() & ~Qt::ItemIsSelectable);
             }
-            if (entry.hasChildren()) append(entry.children(), item, depth + 1);
+            append(entry.children, item, depth + 1);
         }
     };
     append(document_.outline(), nullptr, 0);
@@ -217,7 +215,7 @@ bool ReaderWindow::executeBookmarkCommand(const QString &name, const QString &ar
     const bool rename = name == "rb" || name == "rbookmark";
     if (!create && !jump && !remove && !rename) return false;
     if (document_.pageCount() == 0) {
-        commandError(QStringLiteral("Open a PDF to use bookmarks."));
+        commandError(QStringLiteral("Open a document to use bookmarks."));
     } else if (!jump && !annotationsWritable_) {
         commandError(QStringLiteral("The bookmark file is protected."));
     } else if (create) {
@@ -250,7 +248,7 @@ bool ReaderWindow::executeBookmarkCommand(const QString &name, const QString &ar
 void ReaderWindow::showChapterList()
 {
     if (chapters_.isEmpty()) {
-        commandError(QStringLiteral("This PDF has no navigable chapters."));
+        commandError(QStringLiteral("This document has no navigable chapters."));
         return;
     }
     command_->hide();
@@ -288,7 +286,7 @@ void ReaderWindow::showChapterList()
 bool ReaderWindow::moveChapter(bool forward)
 {
     if (chapters_.isEmpty()) {
-        position_->setText(QStringLiteral("This PDF has no navigable chapters."));
+        position_->setText(QStringLiteral("This document has no navigable chapters."));
         return false;
     }
     int destination = -1;
@@ -311,7 +309,7 @@ bool ReaderWindow::moveChapter(bool forward)
 bool ReaderWindow::moveSection(bool forward)
 {
     if (outlineByPage_.isEmpty()) {
-        position_->setText(QStringLiteral("This PDF has no navigable sections."));
+        position_->setText(QStringLiteral("This document has no navigable sections."));
         return false;
     }
     // Match the outline indicator's tolerance for destinations rounded to pixels.
@@ -325,4 +323,48 @@ bool ReaderWindow::moveSection(bool forward)
     }
     view_->goToBookmark(destination.key().first, {0, destination.key().second});
     return true;
+}
+
+void ReaderWindow::showLinks()
+{
+    if (document_.pageCount() == 0) { commandError(QStringLiteral("Open a document first.")); return; }
+    const auto links = document_.links(page_);
+    if (links.isEmpty()) { commandError(QStringLiteral("This page has no supported links.")); return; }
+    command_->hide();
+    annotationMenu_->hide();
+    QDialog dialog(this);
+    dialog.setObjectName("linksDialog");
+    dialog.setWindowTitle(QStringLiteral("Links on page %1").arg(page_ + 1));
+    dialog.resize(600, 360);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    list->setObjectName("linksList");
+    list->setAccessibleName(dialog.windowTitle());
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setTextElideMode(Qt::ElideMiddle);
+    const auto glyphs = document_.textGlyphs(page_);
+    for (const auto &link : links) {
+        QString title;
+        for (const auto &glyph : glyphs) {
+            if (!link.bounds.contains(glyph.bounds.center())) continue;
+            title += glyph.text;
+            if (!glyph.separatorAfter.isNull()) title += glyph.separatorAfter;
+        }
+        title = title.simplified();
+        const auto destination = link.page >= 0 ? QStringLiteral("Page %1").arg(link.page + 1) : link.url.toDisplayString();
+        const auto caption = title.isEmpty() ? destination : QStringLiteral("%1 — %2").arg(title, destination);
+        auto *item = new QListWidgetItem(QStringLiteral("%1: %2").arg(list->count() + 1).arg(caption), list);
+        item->setToolTip(destination);
+    }
+    list->setCurrentRow(0);
+    layout->addWidget(list);
+    auto *status = new QLabel(&dialog);
+    status->hide();
+    layout->addWidget(status);
+    addPickerIndex(dialog, layout, list, status, QStringLiteral("linkIndex"));
+    connect(list, &QListWidget::itemActivated, &dialog, &QDialog::accept);
+    list->setFocus();
+    if (dialog.exec() == QDialog::Accepted && list->currentRow() >= 0)
+        view_->followLink(links[list->currentRow()]);
+    view_->setFocus();
 }

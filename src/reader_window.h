@@ -74,6 +74,7 @@ private:
     void completeCommand();
     void completeOpenPath(const QString &text, qsizetype start);
     void showChapterList();
+    void showLinks();
     bool moveChapter(bool forward);
     bool moveSection(bool forward);
     void commandError(const QString &message);

@@ -1,5 +1,6 @@
 #pragma once
 #include "annotations.h"
+#include "document.h"
 #include "text_glyph.h"
 #include <QWidget>
 #include <QImage>
@@ -32,12 +33,15 @@ public:
     QString selectedText() const;
     std::optional<Annotation> selectionHighlight() const;
     void setSearchHighlight(QRectF bounds);
+    void setLinks(QVector<DocumentLink> links) { links_ = std::move(links); }
+    const QVector<DocumentLink> &links() const { return links_; }
     QRectF mapPageRect(QRectF bounds) const;
     QPointF normalized(const QPointF &point, bool clampToPage = true) const;
     static QImage applyTheme(const QImage &source, Theme theme,
         const std::function<bool()> &shouldAbort = {});
 signals:
     void pageActivated(int page);
+    void linkActivated(DocumentLink link);
     void textSelectionRequested();
     void annotationCreated(const Annotation &mark);
     void textBoxRequested(const Annotation &box);
@@ -48,6 +52,7 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
 private:
+    const DocumentLink *linkAt(QPointF point) const;
     void eraseAt(QPointF point);
     QTransform pageTransform() const;
     QRectF pagePixels(QRectF bounds) const;
@@ -57,6 +62,8 @@ private:
     QImage original_, display_;
     QVector<Annotation> marks_;
     QVector<TextGlyph> glyphs_;
+    QVector<DocumentLink> links_;
+    std::optional<DocumentLink> pressedLink_;
     QRectF searchHighlight_;
     QPointF selectionStart_;
     int selectionAnchor_ = -1;

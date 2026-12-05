@@ -2,13 +2,7 @@ name: Release packages
 
 on:
   push:
-    branches: [main]
     tags: ['v*']
-    paths:
-      - '.github/workflows/release.yml'
-      - 'CMakeLists.txt'
-      - 'cmake/**'
-      - 'resources/lucubra.desktop.in'
   workflow_dispatch:
 
 permissions:
@@ -64,7 +58,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y ca-certificates git build-essential cmake ninja-build pkg-config file \
-            qt6-base-dev qt6-qpa-plugins libpoppler-qt6-dev dpkg-dev desktop-file-utils
+            qt6-base-dev qt6-qpa-plugins libmupdf-dev dpkg-dev desktop-file-utils
       - uses: actions/checkout@v4
       - name: Build and test
         run: |
@@ -89,15 +83,16 @@ jobs:
   appimage:
     needs: source
     runs-on: ubuntu-24.04
+    container: debian:13
     env:
       VERSION: ${{ needs.source.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
       - name: Install AppImage build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build pkg-config qt6-base-dev \
-            libpoppler-qt6-dev qt6-qpa-plugins libxcb-cursor0 desktop-file-utils xvfb xauth
+          apt-get update
+          apt-get install -y ca-certificates git curl file build-essential cmake ninja-build pkg-config qt6-base-dev \
+            libmupdf-dev qt6-qpa-plugins libxcb-cursor0 desktop-file-utils xvfb xauth
+      - uses: actions/checkout@v4
       - name: Build and package
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
@@ -134,7 +129,7 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-qt6-base
-            mingw-w64-ucrt-x86_64-poppler-qt6
+            mingw-w64-ucrt-x86_64-libmupdf
       - name: Build and package
         shell: msys2 {0}
         run: |

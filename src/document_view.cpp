@@ -24,7 +24,7 @@ DocumentView::DocumentView(QWidget *parent) : QScrollArea(parent), renderer_(thi
         renderTimer_.start(0);
     });
     connect(&renderer_, &PageRenderer::finished, this,
-        [this](int page, PageCanvas::Theme theme, QImage original, QImage display, bool cancelled) {
+        [this](int page, PageCanvas::Theme theme, QImage original, QImage display, bool cancelled, QVector<DocumentLink> links) {
             pendingPage_ = -1;
             if (!cancelled) {
                 if (original.isNull() || display.isNull()) {
@@ -32,6 +32,7 @@ DocumentView::DocumentView(QWidget *parent) : QScrollArea(parent), renderer_(thi
                     emit renderFailed();
                 } else {
                     pageCanvas(page)->setRenderedImages(std::move(original), std::move(display), theme);
+                    pageCanvas(page)->setLinks(std::move(links));
                     rendered_.insert(page, {pendingSize_, theme});
                 }
             }
@@ -84,6 +85,7 @@ void DocumentView::setDocument(const Document *document)
             emit annotationToolsRequested(canvas->mapToGlobal(point));
         });
         connect(canvas, &PageCanvas::pageActivated, this, &DocumentView::setCurrentPage);
+        connect(canvas, &PageCanvas::linkActivated, this, &DocumentView::followLink);
         connect(canvas, &PageCanvas::textSelectionRequested, this, [this, canvas] {
             setFocus();
             if (textSelectionPage_ == canvas) return;
@@ -201,6 +203,13 @@ void DocumentView::rememberJump(const ReadingPosition &origin)
     if (origin.page != current.page || origin.offset != current.offset) previousJump_ = origin;
 }
 
+void DocumentView::followLink(const DocumentLink &link)
+{
+    clearTextSelection();
+    if (link.page >= 0) goToBookmark(link.page, link.position);
+    else if (QStringList{"http", "https", "mailto"}.contains(link.url.scheme())) emit externalLinkRequested(link.url);
+}
+
 void DocumentView::toggleJumpPosition()
 {
     if (!previousJump_) return;
@@ -315,7 +324,7 @@ void DocumentView::updateVisiblePages()
         pendingPage_ = page;
         pendingSize_ = size;
         pendingTheme_ = theme_;
-        renderer_.request(page, zoom_, theme_, std::move(original));
+        renderer_.request(page, zoom_, theme_, std::move(original), pages_[page]->links());
         return;
     }
 }

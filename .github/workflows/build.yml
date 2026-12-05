@@ -3,13 +3,19 @@ on: [push, pull_request]
 jobs:
   linux:
     runs-on: ubuntu-24.04
+    container: debian:13
+    strategy:
+      matrix:
+        backend: [mupdf, poppler]
     steps:
-      - uses: actions/checkout@v4
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build pkg-config qt6-base-dev libpoppler-qt6-dev desktop-file-utils
+        run: |
+          apt-get update
+          apt-get install -y ca-certificates git build-essential cmake ninja-build pkg-config qt6-base-dev libmupdf-dev libpoppler-qt6-dev desktop-file-utils
+      - uses: actions/checkout@v4
       - name: Build and test
-        run: make test BUILD_TYPE=Debug
+        run: make test BUILD_TYPE=Debug CMAKE_ARGS="-DLUCUBRA_PDF_BACKEND=${{ matrix.backend }}"
       - name: Install, validate desktop entry and clean
         run: |
-          make install clean BUILD_TYPE=Debug PREFIX="$RUNNER_TEMP/lucubra"
+          make install clean BUILD_TYPE=Debug PREFIX="$RUNNER_TEMP/lucubra" CMAKE_ARGS="-DLUCUBRA_PDF_BACKEND=${{ matrix.backend }}"
           desktop-file-validate "$RUNNER_TEMP/lucubra/share/applications/lucubra.desktop"

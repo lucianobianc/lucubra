@@ -1,25 +1,30 @@
 #include "page_canvas.h"
 #include <QMouseEvent>
+#include <QApplication>
 #include <QPainter>
 #include <QPainterPath>
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <utility>
 
 PageCanvas::PageCanvas(QWidget *parent) : QWidget(parent)
 {
     setObjectName("pageCanvas");
+    setMouseTracking(true);
     setFixedSize(1, 1);
 }
 
 void PageCanvas::setPage(QImage image, int page)
 {
+    links_.clear();
     preparePage(page, image.isNull() ? QSize(1, 1) : image.size());
     setImage(std::move(image));
 }
 
 void PageCanvas::preparePage(int page, QSize size, int quarterTurns)
 {
+    pressedLink_.reset();
     drawing_ = false;
     selectingText_ = false;
     page_ = page;
@@ -46,6 +51,7 @@ void PageCanvas::setRenderedImages(QImage original, QImage display, Theme theme)
 
 void PageCanvas::releaseImage()
 {
+    pressedLink_.reset();
     drawing_ = false;
     original_ = {};
     display_ = {};
@@ -90,8 +96,10 @@ void PageCanvas::setTheme(Theme theme)
 
 void PageCanvas::setTool(Tool tool)
 {
+    pressedLink_.reset();
     drawing_ = false;
     tool_ = tool;
+    setToolTip({});
     setCursor(tool == Tool::Navigate ? Qt::ArrowCursor : Qt::CrossCursor);
     update();
 }
@@ -257,6 +265,14 @@ QPointF PageCanvas::normalized(const QPointF &point, bool clampToPage) const
         std::clamp(pagePoint.y() / pageSize_.height(), 0.0, 1.0)};
 }
 
+const DocumentLink *PageCanvas::linkAt(QPointF point) const
+{
+    const auto normalizedPoint = normalized(point, false);
+    for (const auto &link : links_)
+        if (link.bounds.contains(normalizedPoint)) return &link;
+    return nullptr;
+}
+
 void PageCanvas::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton || event->button() == Qt::RightButton) emit pageActivated(page_);
@@ -265,6 +281,8 @@ void PageCanvas::mousePressEvent(QMouseEvent *event)
         emit textSelectionRequested();
         clearTextSelection();
         selectionStart_ = event->position();
+        if (const auto *link = linkAt(selectionStart_)) pressedLink_ = *link;
+        else pressedLink_.reset();
         selectionAnchor_ = nearestGlyph(selectionStart_, 6);
         selectingText_ = selectionAnchor_ >= 0;
         return;
@@ -280,6 +298,12 @@ void PageCanvas::mousePressEvent(QMouseEvent *event)
 
 void PageCanvas::mouseMoveEvent(QMouseEvent *event)
 {
+    if (tool_ == Tool::Navigate && event->buttons() == Qt::NoButton) {
+        const auto *link = original_.isNull() ? nullptr : linkAt(event->position());
+        setCursor(link ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        setToolTip(link ? (link->page >= 0 ? QStringLiteral("Page %1").arg(link->page + 1)
+            : link->url.toDisplayString()) : QString{});
+    }
     if (selectingText_) {
         extendTextSelection(event->position());
         return;
@@ -297,13 +321,18 @@ void PageCanvas::mouseMoveEvent(QMouseEvent *event)
 
 void PageCanvas::mouseReleaseEvent(QMouseEvent *event)
 {
-    if (selectingText_ && event->button() == Qt::LeftButton) {
-        extendTextSelection(event->position());
+    if (tool_ == Tool::Navigate && event->button() == Qt::LeftButton) {
+        if (selectingText_) extendTextSelection(event->position());
         selectingText_ = false;
+        const auto link = std::exchange(pressedLink_, std::nullopt);
+        if (link && selectionEnd_ < 0 &&
+            (event->position() - selectionStart_).manhattanLength() < QApplication::startDragDistance())
+            emit linkActivated(*link);
         return;
     }
     if (!drawing_ || event->button() != Qt::LeftButton) return;
     mouseMoveEvent(event);
+    pressedLink_.reset();
     drawing_ = false;
     if (draft_.kind == Annotation::Kind::Ink ||
         (std::abs(draft_.points.first().x() - draft_.points.last().x()) > 0.002 &&

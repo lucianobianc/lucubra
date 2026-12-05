@@ -2,13 +2,13 @@
 Version=1.0
 Type=Application
 Name=Lucubra
-GenericName=PDF Reader
-Comment=Read and annotate PDFs with vi-style navigation and night modes
+GenericName=Document Reader
+Comment=Read and annotate documents with vi-style navigation and night modes
 Exec="@LUCUBRA_DESKTOP_EXEC@" %F
 Icon=lucubra
 Terminal=false
 Categories=Office;Viewer;
-MimeType=application/pdf;
+MimeType=@LUCUBRA_MIME_TYPES@
 Keywords=PDF;Reader;Night;
 StartupNotify=true
 StartupWMClass=Lucubra

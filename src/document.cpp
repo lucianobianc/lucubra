@@ -1,14 +1,31 @@
 #include "document.h"
+#include "document_engine.h"
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <cmath>
 
+Document::Document() = default;
+Document::~Document() = default;
+
+bool Document::supportsEpub() { return DocumentEngine::supportsEpub(); }
+
+bool Document::supportsFile(const QString &path)
+{
+    const auto suffix = QFileInfo(path).suffix();
+    return suffix.compare("pdf", Qt::CaseInsensitive) == 0 ||
+        (supportsEpub() && suffix.compare("epub", Qt::CaseInsensitive) == 0);
+}
+
 bool Document::open(const QString &path, QString &error)
 {
-    auto candidate = Poppler::Document::load(path);
-    if (!candidate || candidate->isLocked() || candidate->numPages() == 0) {
-        error = QStringLiteral("Could not open the PDF. Check that it is valid and does not require a password.");
+    if (QFileInfo(path).suffix().compare("epub", Qt::CaseInsensitive) == 0 && !supportsEpub()) {
+        error = QStringLiteral("EPUB support requires a build with the MuPDF backend.");
+        return false;
+    }
+    auto candidate = DocumentEngine::open(path);
+    if (!candidate) {
+        error = QStringLiteral("Could not open the document. Check that it is valid and does not require a password or DRM.");
         return false;
     }
     QFile file(path);
@@ -17,90 +34,37 @@ bool Document::open(const QString &path, QString &error)
         error = QStringLiteral("Could not read the document.");
         return false;
     }
-    candidate->setRenderHint(Poppler::Document::Antialiasing);
-    candidate->setRenderHint(Poppler::Document::TextAntialiasing);
-    pdf_ = std::move(candidate);
+    engine_ = std::move(candidate);
     path_ = QFileInfo(path).canonicalFilePath();
     fingerprint_ = QString::fromLatin1(hash.result().toHex());
     return true;
 }
 
-int Document::pageCount() const { return pdf_ ? pdf_->numPages() : 0; }
+int Document::pageCount() const { return engine_ ? engine_->pageCount() : 0; }
 
-QImage Document::render(int index, double zoom) const
+QImage Document::render(int page, double zoom) const
 {
-    return renderPage(pdf_.get(), index, zoom);
+    return engine_ ? engine_->render(page, zoom) : QImage{};
 }
 
-QImage Document::renderPage(Poppler::Document *document, int index, double zoom,
-    Poppler::Page::ShouldAbortQueryFunc shouldAbort, const QVariant &payload)
+QSizeF Document::pageSize(int page) const
 {
-    if (!document || index < 0 || index >= document->numPages()) return {};
-    auto page = document->page(index);
-    if (!page) return {};
-    const QSize size = rasterSize(page->pageSizeF(), zoom);
-    const QSizeF points = page->pageSizeF();
-    if (points.isEmpty()) return {};
-    const double dpi = std::min(size.width() * 72 / points.width(), size.height() * 72 / points.height());
-    return page->renderToImage(dpi, dpi, -1, -1, -1, -1, Poppler::Page::Rotate0,
-        nullptr, nullptr, shouldAbort, payload);
+    return engine_ ? engine_->pageSize(page) : QSizeF{};
 }
 
-QSizeF Document::pageSize(int index) const
+QVector<TextGlyph> Document::textGlyphs(int page) const
 {
-    if (!pdf_ || index < 0 || index >= pageCount()) return {};
-    const auto page = pdf_->page(index);
-    return page ? page->pageSizeF() : QSizeF{};
+    return engine_ ? engine_->textGlyphs(page) : QVector<TextGlyph>{};
 }
 
-QVector<TextGlyph> Document::textGlyphs(int index) const
+QVector<DocumentLink> Document::links(int page) const
 {
-    if (!pdf_ || index < 0 || index >= pageCount()) return {};
-    const auto page = pdf_->page(index);
-    if (!page || page->pageSizeF().isEmpty()) return {};
-
-    const QSizeF size = page->pageSizeF();
-    QVector<TextGlyph> glyphs;
-    const auto boxes = page->textList();
-    const Poppler::TextBox *previous = nullptr;
-    for (const auto &box : boxes) {
-        const QString text = box->text();
-        if (text.isEmpty()) continue;
-        const QRectF word = box->boundingBox();
-        if (previous) {
-            const QRectF prior = previous->boundingBox();
-            const bool newLine = std::abs(word.center().y() - prior.center().y()) >
-                std::max(word.height(), prior.height()) / 2;
-            if (newLine) glyphs.last().separatorAfter = QLatin1Char('\n');
-            else if (previous->hasSpaceAfter()) glyphs.last().separatorAfter = QLatin1Char(' ');
-        }
-        for (qsizetype offset = 0, character = 0; offset < text.size(); ++character) {
-            const int length = text.at(offset).isHighSurrogate() && offset + 1 < text.size() &&
-                text.at(offset + 1).isLowSurrogate() ? 2 : 1;
-            QRectF bounds = box->charBoundingBox(character);
-            if (bounds.isEmpty()) bounds = word;
-            bounds = QRectF(bounds.x() / size.width(), bounds.y() / size.height(),
-                bounds.width() / size.width(), bounds.height() / size.height());
-            glyphs.append({bounds, text.mid(offset, length), {}});
-            offset += length;
-        }
-        previous = box.get();
-    }
-    return glyphs;
+    return engine_ ? engine_->links(page) : QVector<DocumentLink>{};
 }
 
-QList<QRectF> Document::findText(int index, const QString &query) const
+QList<QRectF> Document::findText(int page, const QString &query) const
 {
-    if (!pdf_ || index < 0 || index >= pageCount() || query.isEmpty()) return {};
-    const auto page = pdf_->page(index);
-    if (!page || page->pageSizeF().isEmpty()) return {};
-    const auto size = page->pageSizeF();
-    auto matches = page->search(query, Poppler::Page::IgnoreCase);
-    for (auto &rect : matches) {
-        rect = QRectF(rect.x() / size.width(), rect.y() / size.height(),
-            rect.width() / size.width(), rect.height() / size.height());
-    }
-    return matches;
+    return engine_ ? engine_->findText(page, query) : QList<QRectF>{};
 }
 
 QSize Document::rasterSize(QSizeF points, double zoom)
@@ -117,22 +81,18 @@ QSize Document::displaySize(QSizeF points, double zoom)
     return (points * (96 * zoom / 72)).toSize().expandedTo(QSize(1, 1));
 }
 
-QVector<Poppler::OutlineItem> Document::outline() const
+QVector<OutlineEntry> Document::outline() const
 {
-    return pdf_ ? pdf_->outline() : QVector<Poppler::OutlineItem>{};
+    return engine_ ? engine_->outline() : QVector<OutlineEntry>{};
 }
 
 namespace {
 // Some outlines use a non-clickable top-level heading to group chapter sections.
 // In that case, use the first local page destination in that heading's subtree.
-int firstChapterPage(const Poppler::OutlineItem &entry, int pageCount)
+int firstChapterPage(const OutlineEntry &entry, int pageCount)
 {
-    const auto destination = entry.destination();
-    if (destination && entry.externalFileName().isEmpty() && entry.uri().isEmpty()) {
-        const int page = destination->pageNumber() - 1;
-        if (page >= 0 && page < pageCount) return page;
-    }
-    for (const auto &child : entry.children()) {
+    if (entry.page >= 0 && entry.page < pageCount) return entry.page;
+    for (const auto &child : entry.children) {
         const int page = firstChapterPage(child, pageCount);
         if (page >= 0) return page;
     }
@@ -145,7 +105,7 @@ QVector<Chapter> Document::chapters() const
     QVector<Chapter> chapters;
     for (const auto &entry : outline()) {
         const int page = firstChapterPage(entry, pageCount());
-        if (page >= 0) chapters.append({entry.name(), page});
+        if (page >= 0) chapters.append({entry.title, page});
     }
     return chapters;
 }

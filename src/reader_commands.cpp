@@ -63,7 +63,7 @@ void ReaderWindow::completeCommand()
     const bool completingArgument = match.capturedStart(3) >= 0;
     QStringList candidates;
     if (!completingArgument) {
-        candidates = {"bookmark", "bookmarks", "chapter", "dbookmark", "double", "gbookmark", "help", "open", "outline", "page", "quit",
+        candidates = {"bookmark", "bookmarks", "chapter", "dbookmark", "double", "gbookmark", "help", "links", "open", "outline", "page", "quit",
             "recents", "restore", "rotate", "rbookmark", "save", "single", "tab", "tabclose", "tabs", "theme", "wq", "write",
             "zoom", "b", "c", "db", "gb", "h", "o", "p", "q", "rb", "s", "t", "w", "z"};
     } else {
@@ -109,7 +109,7 @@ void ReaderWindow::completeOpenPath(const QString &text, qsizetype start)
     QStringList candidates;
     for (const auto &file : parent.entryInfoList(filters, QDir::DirsFirst | QDir::Name)) {
         const auto name = file.fileName();
-        if (!name.startsWith(prefix) || (!file.isDir() && !name.endsWith(".pdf", Qt::CaseInsensitive))) continue;
+        if (!name.startsWith(prefix) || (!file.isDir() && !Document::supportsFile(name))) continue;
         QString candidate = openingQuote + directory + name;
         if (file.isDir()) candidate += '/';
         else if (!quote.isNull()) candidate += quote;
@@ -138,12 +138,17 @@ void ReaderWindow::executeCommand()
         focusReader();
         return;
     }
+    if (name == "links") {
+        if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :links")); return; }
+        showLinks();
+        return;
+    }
     if (name == "outline" || name == "bookmarks") {
         if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :%1").arg(name)); return; }
-        if (document_.pageCount() == 0) { commandError(QStringLiteral("Open a PDF first.")); return; }
+        if (document_.pageCount() == 0) { commandError(QStringLiteral("Open a document first.")); return; }
         auto *panel = name == "outline" ? outlineDock_ : bookmarksDock_;
         if (!panel->toggleViewAction()->isEnabled()) {
-            commandError(QStringLiteral("This PDF has no outline."));
+            commandError(QStringLiteral("This document has no outline."));
             return;
         }
         command_->hide();
@@ -162,7 +167,7 @@ void ReaderWindow::executeCommand()
         const bool closing = name == "tabclose";
         const int number = closing && argument.isEmpty() ? tabs_->currentTab() + 1 : argument.toInt();
         if (tabs_->tabCount() == 0) {
-            commandError(QStringLiteral("No PDF tabs are open."));
+            commandError(QStringLiteral("No document tabs are open."));
             return;
         }
         if (number < 1 || number > tabs_->tabCount()) {
@@ -192,7 +197,7 @@ void ReaderWindow::executeCommand()
         }
     }
     if (name == "z" || name == "zoom") {
-        if (document_.pageCount() == 0) { commandError(QStringLiteral("Open a PDF first.")); return; }
+        if (document_.pageCount() == 0) { commandError(QStringLiteral("Open a document first.")); return; }
         QString percentage = argument;
         if (percentage.startsWith('%')) percentage.remove(0, 1);
         else if (percentage.endsWith('%')) percentage.chop(1);
@@ -305,7 +310,7 @@ void ReaderWindow::executeCommand()
         bool valid;
         const int chapter = argument.toInt(&valid);
         if (!valid || chapter < 1 || chapter > chapters_.size()) {
-            commandError(chapters_.isEmpty() ? QStringLiteral("This PDF has no navigable chapters.") :
+            commandError(chapters_.isEmpty() ? QStringLiteral("This document has no navigable chapters.") :
                 QStringLiteral("Invalid chapter. Enter a number from 1 to %1.").arg(chapters_.size()));
             return;
         }
@@ -324,7 +329,7 @@ void ReaderWindow::executeCommand()
         return;
     }
     if (document_.pageCount() == 0) {
-        commandError(QStringLiteral("Open a PDF first."));
+        commandError(QStringLiteral("Open a document first."));
         return;
     }
     if (pageCommand) value = argument;

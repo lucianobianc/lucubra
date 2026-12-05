@@ -1,4 +1,5 @@
 #include "annotations.h"
+#include "epub_fixture.h"
 #include "document.h"
 #include "page_canvas.h"
 #include "reader_window.h"
@@ -137,6 +138,286 @@ private slots:
         QCOMPARE(document.pageCount(), 3); // Failed opens preserve the current document.
         QCOMPARE(contents(pdf_), before);
     }
+    void epubDocumentFeaturesAndBackendCapability() {
+        const auto path = directory_.filePath("sample.EPUB");
+        QVERIFY(writeEpubFixture(path));
+        Document document;
+        QString error;
+        QVERIFY(document.open(pdf_, error));
+        const auto fingerprint = document.fingerprint();
+        QCOMPARE(Document::supportsFile(path), Document::supportsEpub());
+        if (!Document::supportsEpub()) {
+            QVERIFY(!document.open(path, error));
+            QVERIFY(error.contains("MuPDF"));
+            QCOMPARE(document.fingerprint(), fingerprint);
+            QCOMPARE(document.pageCount(), 3);
+            return;
+        }
+        const auto original = contents(path);
+        QVERIFY2(document.open(path, error), qPrintable(error));
+        QVERIFY(document.pageCount() > 4);
+        const auto chapters = document.chapters();
+        QCOMPARE(chapters.size(), 2);
+        QCOMPARE(chapters[0].title, QString("Chapter One"));
+        QCOMPARE(chapters[0].page, 0);
+        QVERIFY(chapters[1].page > 0);
+        const auto outline = document.outline();
+        QCOMPARE(outline[0].children.size(), 1);
+        QCOMPARE(outline[0].children[0].title, QString("First Section"));
+        QVERIFY(document.pageSize(0).width() > 0);
+        const auto image = document.render(0, 1);
+        QVERIFY(!image.isNull());
+        bool hasRedImage = false;
+        for (int y = 0; y < image.height() && !hasRedImage; y += 2)
+            for (int x = 0; x < image.width() && !hasRedImage; x += 2)
+                hasRedImage = image.pixelColor(x, y) == QColor(Qt::red);
+        QVERIFY(hasRedImage);
+        const auto glyphs = document.textGlyphs(0);
+        QVERIFY(!glyphs.isEmpty());
+        int matches = 0;
+        for (int page = 0; page < document.pageCount(); ++page)
+            matches += document.findText(page, "QUARTZ").size();
+        QCOMPARE(matches, 75);
+        QVERIFY(!document.findText(0, QString::fromUtf8("café")).isEmpty());
+        QCOMPARE(contents(path), original);
+    }
+
+    void epub3NavigationWithoutLegacyNcx() {
+        if (!Document::supportsEpub()) QSKIP("EPUB is supported by the MuPDF build.");
+        const auto path = directory_.filePath("nav-only.epub");
+        QVERIFY(writeEpubFixture(path, false));
+        Document document;
+        QString error;
+        QVERIFY2(document.open(path, error), qPrintable(error));
+        const auto chapters = document.chapters();
+        QCOMPARE(chapters.size(), 2);
+        QCOMPARE(chapters[0].title, QString("Chapter One"));
+        QCOMPARE(chapters[0].page, 0);
+        QVERIFY(chapters[1].page > 0);
+        QCOMPARE(document.outline()[0].children[0].title, QString("First Section"));
+    }
+
+    void epubOpeningBookmarksAndSession() {
+        if (!Document::supportsEpub()) QSKIP("EPUB is supported by the MuPDF build.");
+        const auto path = directory_.filePath("reading-sample.epub");
+        QVERIFY(writeEpubFixture(path));
+        Document document;
+        QString error;
+        QVERIFY(document.open(path, error));
+        int scroll = 0;
+        {
+            TabbedReaderWindow window;
+            window.show();
+            window.activateWindow();
+            QApplication::processEvents();
+            QVERIFY(window.openDocument(pdf_));
+            auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+            auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+            auto *input = reader->findChild<QLineEdit *>("pageCommand");
+            auto *view = reader->findChild<DocumentView *>();
+            QTest::keyClicks(view, ":");
+            QTest::keyClicks(input, "o " + path.left(path.size() - 5));
+            QTest::keyClick(input, Qt::Key_Tab);
+            QCOMPARE(input->text(), ":o " + path);
+            QTest::keyClick(input, Qt::Key_Return);
+            reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+            view = reader->findChild<DocumentView *>();
+            waitForRendering(view);
+            auto *bar = window.findChild<QTabBar *>("documentTabs");
+            QCOMPARE(bar->count(), 2);
+            QCOMPARE(bar->tabToolTip(1), QString("reading-sample.epub"));
+            QVERIFY(QSettings().value("recentFiles").toStringList().contains(path));
+            bool pickerIncludesEpub = false;
+            QTimer::singleShot(0, [&] {
+                if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+                    pickerIncludesEpub = dialog->nameFilters().join(" ").contains("*.epub");
+                    dialog->reject();
+                }
+            });
+            QTest::keyClicks(view, "o");
+            QVERIFY(pickerIncludesEpub);
+            window.activateWindow();
+            QApplication::processEvents();
+
+            const auto glyphs = document.textGlyphs(0);
+            auto *canvas = view->pageCanvas(0);
+            const auto pixel = [canvas, &glyphs](int index) {
+                const auto p = glyphs[index].bounds.center();
+                return QPoint(qRound(p.x() * canvas->width()), qRound(p.y() * canvas->height()));
+            };
+            drag(*canvas, pixel(0), pixel(6));
+            QCOMPARE(view->selectedText(), QString("Chapter"));
+            QTest::keyClick(view, Qt::Key_C, Qt::ControlModifier);
+            QCOMPARE(QApplication::clipboard()->text(), QString("Chapter"));
+            action(*reader, "Highlight")->trigger();
+            action(*reader, "Navigate [Esc]")->trigger();
+            command(*reader, "theme burgundy");
+            command(*reader, "zoom 150");
+            command(*reader, "page 3");
+            view->verticalScrollBar()->setValue(view->verticalScrollBar()->value() + 120);
+            const auto pageSize = view->pageCanvas(2)->size();
+            window.resize(1400, 950);
+            QApplication::processEvents();
+            QCOMPARE(view->pageCanvas(2)->size(), pageSize);
+            command(*reader, "b Reading");
+            scroll = view->verticalScrollBar()->value();
+            command(*reader, "page 1");
+            command(*reader, "gb 1");
+            QCOMPARE(view->currentPage(), 2);
+            QCOMPARE(view->verticalScrollBar()->value(), scroll);
+            AnnotationStore marks;
+            QVERIFY(marks.load(path, document.fingerprint(), document.pageCount(), error));
+            QCOMPARE(marks.bookmarks.size(), 1);
+            QCOMPARE(marks.items.size(), 1);
+            QVERIFY(window.close());
+        }
+        {
+            TabbedReaderWindow window;
+            window.show();
+            window.activateWindow();
+            QApplication::processEvents();
+            auto *welcome = window.findChild<QListWidget *>("welcomeRecentList");
+            QTest::keyClicks(welcome, "0");
+            auto *stack = window.findChild<QStackedWidget *>("documentReaders");
+            auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
+            auto *view = reader->findChild<DocumentView *>();
+            QCOMPARE(window.findChild<QTabBar *>("documentTabs")->currentIndex(), 1);
+            QCOMPARE(reader->currentPage(), 2);
+            QCOMPARE(view->verticalScrollBar()->value(), scroll);
+            QCOMPARE(reader->findChild<QComboBox *>("readingTheme")->currentIndex(), 3);
+            command(*reader, "page 1");
+            command(*reader, "gb 1");
+            QCOMPARE(reader->currentPage(), 2);
+            command(*reader, "page 1");
+            QTest::keyClicks(view, "/");
+            auto *find = reader->findChild<QLineEdit *>("findInput");
+            QTest::keyClicks(find, "quartz");
+            QTest::keyClick(find, Qt::Key_Return);
+            QTRY_VERIFY(reader->findChild<QLabel *>("findStatus")->text().contains("of 75"));
+            QTest::keyClicks(view, "n");
+            QTest::keyClick(view, Qt::Key_Escape);
+            command(*reader, "chapter 2");
+            QCOMPARE(reader->currentPage(), document.chapters()[1].page);
+            QVERIFY(window.close());
+        }
+        QSettings().remove("lastSession");
+    }
+    void documentLinksPreserveSelectionRotationAndJumpOrigin() {
+        const auto path = directory_.filePath("pdf-links.pdf");
+        const QByteArray content = "BT /F1 18 Tf 50 700 Td (Reference text) Tj ET";
+        QVERIFY(writePdf(path, {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R /Annots [7 0 R 8 0 R 9 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "\nendstream",
+            "<< /Type /Annot /Subtype /Link /Rect [48 690 150 720] /Border [0 0 0] /Dest [4 0 R /XYZ 100 600 null] >>",
+            "<< /Type /Annot /Subtype /Link /Rect [200 690 300 720] /A << /S /URI /URI (https://example.org/reference) >> >>",
+            "<< /Type /Annot /Subtype /Link /Rect [350 690 450 720] /A << /S /URI /URI (javascript:alert) >> >>"
+        }));
+        Document document;
+        QString error;
+        QVERIFY(document.open(path, error));
+        const auto links = document.links(0);
+        QCOMPARE(links.size(), 2);
+        const auto internal = std::find_if(links.cbegin(), links.cend(), [](const auto &link) { return link.page == 1; });
+        const auto external = std::find_if(links.cbegin(), links.cend(), [](const auto &link) { return !link.url.isEmpty(); });
+        QVERIFY(internal != links.cend());
+        QVERIFY(external != links.cend());
+        DocumentView view;
+        view.resize(1100, 800);
+        view.show();
+        view.activateWindow();
+        view.setDocument(&document);
+        waitForRendering(&view);
+        auto *canvas = view.pageCanvas(0);
+        QCOMPARE(canvas->links().size(), 2);
+        const QPoint origin(view.horizontalScrollBar()->value(), view.verticalScrollBar()->value());
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->mapPageRect(internal->bounds).center().toPoint());
+        QCOMPARE(view.currentPage(), 1);
+        view.toggleJumpPosition();
+        QCOMPARE(view.currentPage(), 0);
+        QCOMPARE(view.verticalScrollBar()->value(), origin.y());
+        QCOMPARE(view.horizontalScrollBar()->value(), origin.x());
+        waitForRendering(&view);
+        const auto glyphs = document.textGlyphs(0);
+        const auto pixel = [canvas, &glyphs](int index) { return canvas->mapPageRect(glyphs[index].bounds).center().toPoint(); };
+        drag(*canvas, pixel(0), pixel(8));
+        QCOMPARE(view.selectedText(), QString("Reference"));
+        QCOMPARE(view.currentPage(), 0);
+        QSignalSpy urls(&view, &DocumentView::externalLinkRequested);
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->mapPageRect(external->bounds).center().toPoint());
+        QCOMPARE(urls.count(), 1);
+        QCOMPARE(urls.first().at(0).toUrl(), QUrl("https://example.org/reference"));
+        QCOMPARE(view.currentPage(), 0);
+        view.setTool(PageCanvas::Tool::Highlight);
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->mapPageRect(internal->bounds).center().toPoint());
+        QCOMPARE(view.currentPage(), 0);
+        view.setTool(PageCanvas::Tool::Navigate);
+        view.rotatePages(1);
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->mapPageRect(internal->bounds).center().toPoint());
+        QCOMPARE(view.currentPage(), 1);
+
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(path));
+        bool sawList = false;
+        command(window, "links", [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto *list = dialog->findChild<QListWidget *>("linksList");
+            if (!list) { dialog->reject(); return; }
+            sawList = list->count() == 2 && dialog->findChildren<QAbstractButton *>().isEmpty();
+            QTest::keyClicks(list, "jk");
+            QTest::keyClick(list, Qt::Key_Return);
+        });
+        QVERIFY(sawList);
+        QCOMPARE(window.currentPage(), 1);
+        window.activateWindow();
+        QApplication::processEvents();
+        QTest::keyClicks(window.findChild<DocumentView *>(), "''");
+        QCOMPARE(window.currentPage(), 0);
+        command(window, "links", [&] {
+            if (auto *dialog = QApplication::activeModalWidget()) QTest::keyClick(dialog, Qt::Key_Escape);
+        });
+        QCOMPARE(window.currentPage(), 0);
+    }
+
+    void epubFootnotesAndBacklinks() {
+        if (!Document::supportsEpub()) QSKIP("EPUB is supported by the MuPDF build.");
+        const auto path = directory_.filePath("footnotes.epub");
+        QVERIFY(writeEpubFixture(path, false));
+        Document document;
+        QString error;
+        QVERIFY(document.open(path, error));
+        const auto links = document.links(0);
+        const auto note = std::find_if(links.cbegin(), links.cend(), [](const auto &link) { return link.page > 0; });
+        QVERIFY(note != links.cend());
+        QVERIFY(note->position.y() > 0);
+        DocumentView view;
+        view.resize(700, 600);
+        view.show();
+        view.activateWindow();
+        view.setDocument(&document);
+        waitForRendering(&view);
+        const int originalScroll = view.verticalScrollBar()->value();
+        auto *page = view.pageCanvas(0);
+        QTest::mouseClick(page, Qt::LeftButton, Qt::NoModifier, page->mapPageRect(note->bounds).center().toPoint());
+        QCOMPARE(view.currentPage(), note->page);
+        waitForRendering(&view);
+        const auto backlinks = document.links(note->page);
+        const auto backlink = std::find_if(backlinks.cbegin(), backlinks.cend(), [](const auto &link) { return link.page == 0; });
+        QVERIFY(backlink != backlinks.cend());
+        auto *footnotePage = view.pageCanvas(note->page);
+        QTest::mouseClick(footnotePage, Qt::LeftButton, Qt::NoModifier, footnotePage->mapPageRect(backlink->bounds).center().toPoint());
+        QCOMPARE(view.currentPage(), 0);
+        view.followLink(*note);
+        view.toggleJumpPosition();
+        QCOMPARE(view.currentPage(), 0);
+        QVERIFY(view.verticalScrollBar()->value() >= originalScroll);
+    }
+
     void annotationRoundTripAndValidation() {
         const QString path = directory_.filePath("marks.pdf");
         AnnotationStore original;
@@ -513,7 +794,7 @@ private slots:
         command(empty, "page 2");
         bool needsPdf = false;
         for (auto *label : empty.findChildren<QLabel *>())
-            if (label->text() == "Open a PDF first.") needsPdf = true;
+            if (label->text() == "Open a document first.") needsPdf = true;
         QVERIFY(needsPdf);
     }
     void chapterNavigationAndCommands() {
@@ -1985,7 +2266,7 @@ private slots:
             QVERIFY(menu->isVisible());
             QToolButton *target = nullptr;
             for (auto *button : menu->findChildren<QToolButton *>()) {
-                QVERIFY(button->defaultAction()->text() != "Open PDF…");
+                QVERIFY(button->defaultAction()->text() != "Open document…");
                 if (button->defaultAction()->text() == "Open recent…") target = button;
             }
             QVERIFY(target);
@@ -2157,7 +2438,7 @@ private slots:
         activate(empty);
         command(empty, "wq");
         QVERIFY(empty.isVisible());
-        QVERIFY(empty.statusBar()->currentMessage().contains("Open a PDF"));
+        QVERIFY(empty.statusBar()->currentMessage().contains("Open a document"));
     }
 
 };

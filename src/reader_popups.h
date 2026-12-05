@@ -18,9 +18,9 @@ int navigationArrow(const QString &text);
 void sendNavigationArrow(QWidget *target, int arrow);
 void moveToolboxFocus(QGridLayout *layout, int arrow);
 
-class PdfPicker : public QFileDialog {
+class DocumentPicker : public QFileDialog {
 public:
-    PdfPicker(QWidget *parent, bool multiple);
+    DocumentPicker(QWidget *parent, bool multiple);
     QAbstractItemView *fileView() const;
     bool handleKey(int key, int arrow, QWidget *focus);
 };
