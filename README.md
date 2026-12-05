@@ -65,8 +65,9 @@ make install BUILD_DIR=build-mupdf CMAKE_ARGS="-DLUCUBRA_PDF_BACKEND=mupdf"
 
 Use `-DLUCUBRA_PDF_BACKEND=poppler` to select Poppler explicitly. Each build
 links only its selected backend. Both backends currently expose PDF reading.
-MuPDF is licensed under AGPLv3 or a commercial license. Distribution of a MuPDF
-build requires resolving compatibility with Lucubra's GPLv2 license.
+MuPDF is available under AGPLv3 or a commercial license. Builds using its AGPL
+version combine GPLv3 and AGPLv3 code under section 13 of both licenses and must
+meet the AGPLv3 requirements for the combination.
 
 The **Release packages** workflow builds downloadable artifacts on demand.
 A tag matching the CMake version, such as `v0.1.0`, also attaches them to a
