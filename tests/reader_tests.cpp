@@ -992,14 +992,15 @@ private slots:
             return false;
         };
         command(window, "2");
-        QVERIFY(click("Add bookmark…", [] {
-            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
-                auto *title = dialog->findChild<QLineEdit *>("bookmarkTitle");
-                if (!title) { dialog->reject(); return; }
-                QTest::keyClicks(title, "Review");
-                QTest::keyClick(title, Qt::Key_Return);
-            }
-        }));
+        QVERIFY(click("Add bookmark…"));
+        auto *title = window.findChild<QLineEdit *>("bookmarkTitle");
+        QVERIFY(title->isVisible());
+        QVERIFY(title->hasFocus());
+        QVERIFY(!QApplication::activeModalWidget());
+        QTest::keyClicks(title, "Review");
+        QTest::keyClick(title, Qt::Key_Return);
+        QVERIFY(!title->isVisible());
+        QVERIFY(view->hasFocus());
         QCOMPARE(list->count(), 1);
         QCOMPARE(list->item(0)->text(), QString("1: Review (Page 2)"));
         QVERIFY(click("Bookmarks [Ctrl+Tab]"));
@@ -1017,25 +1018,32 @@ private slots:
         QCOMPARE(view->rotation(), 0);
         window.activateWindow();
         QApplication::processEvents();
-        QTimer::singleShot(0, [] {
-            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
-                auto *title = dialog->findChild<QLineEdit *>("bookmarkTitle");
-                if (!title) { dialog->reject(); return; }
-                QTest::keyClicks(title, "texto x");
-                QTest::keyClick(title, Qt::Key_Return);
-            }
-        });
         QTest::keyClicks(view, "b");
+        QVERIFY(title->hasFocus());
+        QTest::keyClicks(title, "texto x");
+        QTest::keyClick(title, Qt::Key_Return);
         QCOMPARE(list->count(), 2);
         QCOMPARE(list->item(1)->text(), QString("2: texto x (Page 2)"));
-        window.activateWindow();
-        QApplication::processEvents();
-        QTimer::singleShot(0, [] {
-            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
-                QTest::keyClick(dialog, Qt::Key_Escape);
-        });
         QTest::keyClicks(view, "b");
+        QTest::keyClicks(title, "Discard");
+        QTest::keyClick(title, Qt::Key_Escape);
+        QVERIFY(!title->isVisible());
+        QVERIFY(view->hasFocus());
         QCOMPARE(list->count(), 2);
+        QTest::keyClicks(view, "b");
+        QVERIFY(title->text().isEmpty());
+        QTest::keyClick(title, Qt::Key_Return);
+        QCOMPARE(list->count(), 3);
+        QCOMPARE(list->item(2)->text(), QString("3: Page 2"));
+        // Cancelling a bookmark title preserves the active search.
+        QTest::keyClicks(view, "/");
+        QTest::keyClicks(find, "Readable");
+        QTest::keyClick(find, Qt::Key_Return);
+        QTRY_VERIFY(window.findChild<QLabel *>("findStatus")->text().startsWith("Match"));
+        QTest::keyClicks(view, "b");
+        QTest::keyClick(title, Qt::Key_Escape);
+        QVERIFY(window.findChild<QLabel *>("findStatus")->isVisible());
+        QTest::keyClick(view, Qt::Key_Escape);
     }
     void bookmarksKeepTheirNumbersAndPositions() {
         const auto path = directory_.filePath("bookmarks.pdf");

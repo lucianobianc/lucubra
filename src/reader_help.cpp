@@ -59,7 +59,7 @@ Use <code>:zoom 150%</code> or <code>:z 150</code> to set a percentage.</li>
 </ul>
 <h2>Bookmarks</h2>
 <ul>
-<li>Press <b>b</b> or choose <b>Add bookmark…</b> in the toolbox to name a bookmark.
+<li>Press <b>b</b> or choose <b>Add bookmark…</b> in the toolbox to enter a bookmark title in the bottom bar.
 Press <b>Enter</b> to save or <b>Esc</b> to cancel. The title is optional.
 Use <code>:b [name]</code> or <code>:bookmark [name]</code> to save directly.</li>
 <li>Click <b>Bookmarks</b> in the toolbox, press <b>Ctrl+Tab</b>, or use <code>:bookmarks</code> to toggle the panel.

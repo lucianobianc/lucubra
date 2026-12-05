@@ -102,6 +102,7 @@ private:
     QColor annotationColor_ = QColor("#e5b93f");
     int readingTheme_ = 0;
     QLineEdit *command_;
+    QLineEdit *bookmarkTitle_;
     qsizetype completionPrefixEnd_ = -1;
     QLabel *position_;
     ReaderSearch *search_;

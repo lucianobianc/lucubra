@@ -108,6 +108,12 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         view_->setFocus();
         return true;
     }
+    if (escape && bookmarkTitle_->isVisible()) {
+        bookmarkTitle_->hide();
+        bookmarkTitle_->clear();
+        focusReader();
+        return true;
+    }
     if (escape && command_->isVisible()) {
         command_->hide();
         updateStatus();
@@ -248,7 +254,8 @@ void ReaderWindow::focusReader()
 {
     pendingG_.invalidate();
     pendingQuote_ = false;
-    if (command_->isVisible()) command_->setFocus();
+    if (bookmarkTitle_->isVisible()) bookmarkTitle_->setFocus();
+    else if (command_->isVisible()) command_->setFocus();
     else if (search_->input()->isVisible()) search_->input()->setFocus();
     else if (document_.pageCount() > 0) view_->setFocus();
     else if (welcomeRecentList_) welcomeRecentList_->setFocus();

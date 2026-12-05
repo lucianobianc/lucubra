@@ -23,7 +23,7 @@ AppImage executable and run it.
 | `:recents` | List recently opened PDFs. |
 | `0` on the start screen, `:restore` | Reopen the last session with each PDF’s reading settings. Other PDFs load when you select their tabs. |
 | `:b [name]`, `:gb 3` | Bookmark the current position or jump to bookmark 3. |
-| `b` | Open a bookmark title field. Enter saves and Esc cancels. |
+| `b` | Open a bookmark title field in the bottom bar. Enter saves and Esc cancels. |
 | `Ctrl+1`–`Ctrl+9`, `Ctrl+0` | Jump to bookmark 1–9 or 10. |
 | `Ctrl+Tab`, `:rb 3`, `:db 3` | Toggle bookmarks, rename bookmark 3, or delete it. |
 | `:outline`, `:bookmarks` | Toggle the outline or bookmarks panel. |

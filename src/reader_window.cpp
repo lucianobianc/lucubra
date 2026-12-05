@@ -44,6 +44,25 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
     command_->hide();
     statusBar()->addPermanentWidget(command_, 1);
     search_ = new ReaderSearch(document_, view_, statusBar());
+    bookmarkTitle_ = new QLineEdit(this);
+    bookmarkTitle_->setObjectName("bookmarkTitle");
+    bookmarkTitle_->setAccessibleName(QStringLiteral("Bookmark title"));
+    bookmarkTitle_->setPlaceholderText(QStringLiteral("Bookmark title (optional) · Enter to save · Esc to cancel"));
+    bookmarkTitle_->hide();
+    statusBar()->addPermanentWidget(bookmarkTitle_, 1);
+    connect(bookmarkTitle_, &QLineEdit::returnPressed, this, [this] {
+        if (!annotationsWritable_) {
+            statusBar()->showMessage(QStringLiteral("The bookmark file is protected."), 4000);
+            return;
+        }
+        if (!addBookmark(bookmarkTitle_->text())) {
+            statusBar()->showMessage(QStringLiteral("No more bookmark numbers are available."), 4000);
+            return;
+        }
+        bookmarkTitle_->hide();
+        bookmarkTitle_->clear();
+        focusReader();
+    });
     position_ = new QLabel(QStringLiteral("Open a PDF with o or :open · :help for help"), this);
     statusBar()->addPermanentWidget(position_);
     connect(command_, &QLineEdit::returnPressed, this, &ReaderWindow::executeCommand);
@@ -98,6 +117,8 @@ bool ReaderWindow::loadDocument(const QString &path, bool reportOpenError)
         if (reportOpenError) QMessageBox::warning(this, QStringLiteral("Open PDF"), error);
         return false;
     }
+    bookmarkTitle_->hide();
+    bookmarkTitle_->clear();
     search_->stop();
     search_->input()->clear();
     dirty_ = false;

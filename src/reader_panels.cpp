@@ -1,4 +1,5 @@
 #include "reader_window.h"
+#include "reader_search.h"
 #include "reader_popups.h"
 #include <QAction>
 #include <QApplication>
@@ -190,21 +191,11 @@ void ReaderWindow::promptBookmark()
         return;
     }
     annotationMenu_->hide();
-    QDialog dialog(this);
-    dialog.setObjectName("addBookmarkDialog");
-    dialog.setWindowTitle(QStringLiteral("Add bookmark"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *title = new QLineEdit(&dialog);
-    title->setObjectName("bookmarkTitle");
-    title->setMinimumWidth(320);
-    title->setAccessibleName(QStringLiteral("Bookmark title"));
-    title->setPlaceholderText(QStringLiteral("Title (optional)"));
-    layout->addWidget(title);
-    connect(title, &QLineEdit::returnPressed, &dialog, &QDialog::accept);
-    title->setFocus();
-    if (dialog.exec() == QDialog::Accepted && !addBookmark(title->text()))
-        statusBar()->showMessage(QStringLiteral("No more bookmark numbers are available."), 4000);
-    focusReader();
+    command_->hide();
+    search_->input()->hide();
+    bookmarkTitle_->clear();
+    bookmarkTitle_->show();
+    bookmarkTitle_->setFocus();
 }
 
 bool ReaderWindow::addBookmark(const QString &name)
