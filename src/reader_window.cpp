@@ -26,7 +26,7 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
     : QMainWindow(parent), tabs_(tabs)
 {
     if (tabs_) setWindowFlags(Qt::Widget);
-    setWindowTitle(QStringLiteral("Lucubra — PDF reader"));
+    setWindowTitle(QStringLiteral("Lucubra — Document reader"));
     resize(1100, 800);
     view_ = new DocumentView(this);
     scroll_ = view_;
@@ -63,7 +63,7 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
         bookmarkTitle_->clear();
         focusReader();
     });
-    position_ = new QLabel(QStringLiteral("Open a PDF with o or :open · :help for help"), this);
+    position_ = new QLabel(QStringLiteral("Open a document with o or :open · :help for help"), this);
     statusBar()->addPermanentWidget(position_);
     connect(command_, &QLineEdit::returnPressed, this, &ReaderWindow::executeCommand);
     connect(command_, &QLineEdit::textChanged, this, [this] { completionPrefixEnd_ = -1; });
@@ -114,7 +114,7 @@ bool ReaderWindow::loadDocument(const QString &path, bool reportOpenError)
     if (!confirmUnsavedChanges()) return false;
     QString error;
     if (!document_.open(path, error)) {
-        if (reportOpenError) QMessageBox::warning(this, QStringLiteral("Open PDF"), error);
+        if (reportOpenError) QMessageBox::warning(this, QStringLiteral("Open document"), error);
         return false;
     }
     bookmarkTitle_->hide();
@@ -196,7 +196,7 @@ void ReaderWindow::setZoom(double zoom)
 void ReaderWindow::updateStatus()
 {
     if (document_.pageCount() == 0) {
-        position_->setText(QStringLiteral("Open a PDF with o or :open · :help for help"));
+        position_->setText(QStringLiteral("Open a document with o or :open · :help for help"));
         return;
     }
     QString status = QStringLiteral("Page %1 / %2 · %3%")
@@ -209,7 +209,7 @@ bool ReaderWindow::saveAnnotations(bool force)
 {
     if (!dirty_ && !force) return true;
     if (document_.pageCount() == 0) {
-        statusBar()->showMessage(QStringLiteral("Open a PDF before saving annotations."));
+        statusBar()->showMessage(QStringLiteral("Open a document before saving annotations."));
         return false;
     }
     if (!annotationsWritable_) {

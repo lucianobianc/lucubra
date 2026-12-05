@@ -1,4 +1,6 @@
 #include "document_engine.h"
+#include "epub_outline.h"
+#include <QFileInfo>
 #include <mupdf/fitz.h>
 #include <mupdf/pdf.h>
 #include <algorithm>
@@ -12,6 +14,7 @@ struct DocumentEngine::Impl {
     fz_context *context = nullptr;
     fz_document *document = nullptr;
     int pages = 0;
+    QString epubPath;
 
     ~Impl()
     {
@@ -113,10 +116,12 @@ QVector<OutlineEntry> convertOutline(fz_context *ctx, fz_document *document,
 
 DocumentEngine::DocumentEngine(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 DocumentEngine::~DocumentEngine() = default;
+bool DocumentEngine::supportsEpub() { return true; }
 
 std::unique_ptr<DocumentEngine> DocumentEngine::open(const QString &path)
 {
     auto impl = std::make_unique<Impl>();
+    if (QFileInfo(path).suffix().compare("epub", Qt::CaseInsensitive) == 0) impl->epubPath = path;
     impl->context = fz_new_context(nullptr, nullptr, 64 * 1024 * 1024);
     if (!impl->context) return {};
     auto *ctx = impl->context;
@@ -124,8 +129,13 @@ std::unique_ptr<DocumentEngine> DocumentEngine::open(const QString &path)
     fz_try(ctx) {
         fz_register_document_handlers(ctx);
         impl->document = fz_open_document(ctx, encoded.constData());
-        if (!fz_needs_password(ctx, impl->document))
+        if (!fz_needs_password(ctx, impl->document)) {
+            // Keep pagination identical in the UI, worker and later sessions.
+            // Zoom scales these pages without changing the underlying layout.
+            if (fz_is_document_reflowable(ctx, impl->document))
+                fz_layout_document(ctx, impl->document, 450, 600, 12);
             impl->pages = fz_count_pages(ctx, impl->document);
+        }
     }
     fz_catch(ctx) {
         fz_report_error(ctx);
@@ -236,6 +246,10 @@ QList<QRectF> DocumentEngine::findText(int index, const QString &query) const
 QVector<OutlineEntry> DocumentEngine::outline() const
 {
     auto *ctx = impl_->context;
+    if (!impl_->epubPath.isEmpty()) {
+        const auto navigation = readEpubOutline(ctx, impl_->document, impl_->epubPath, pageCount());
+        if (!navigation.isEmpty()) return navigation;
+    }
     fz_outline *outline = nullptr;
     fz_var(outline);
     pdf_document *pdf = nullptr;

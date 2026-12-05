@@ -37,6 +37,7 @@ QVector<OutlineEntry> convertOutline(const QVector<Poppler::OutlineItem> &items,
 
 DocumentEngine::DocumentEngine(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 DocumentEngine::~DocumentEngine() = default;
+bool DocumentEngine::supportsEpub() { return false; }
 
 std::unique_ptr<DocumentEngine> DocumentEngine::open(const QString &path)
 {

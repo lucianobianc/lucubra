@@ -1,4 +1,5 @@
 #include "reader_popups.h"
+#include "document.h"
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QDialogButtonBox>
@@ -110,21 +111,23 @@ void moveToolboxFocus(QGridLayout *layout, int arrow)
     if (next) next->setFocus();
 }
 
-PdfPicker::PdfPicker(QWidget *parent, bool multiple) : QFileDialog(parent)
+DocumentPicker::DocumentPicker(QWidget *parent, bool multiple) : QFileDialog(parent)
 {
     setOption(QFileDialog::DontUseNativeDialog);
-    setWindowTitle(QStringLiteral("Open PDF"));
+    setWindowTitle(QStringLiteral("Open document"));
     setFileMode(multiple ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
-    setNameFilter(QStringLiteral("PDF documents (*.pdf)"));
+    setNameFilter(Document::supportsEpub()
+        ? QStringLiteral("PDF and EPUB documents (*.pdf *.epub)")
+        : QStringLiteral("PDF documents (*.pdf)"));
     if (auto *buttons = findChild<QDialogButtonBox *>()) buttons->hide();
 }
 
-QAbstractItemView *PdfPicker::fileView() const
+QAbstractItemView *DocumentPicker::fileView() const
 {
     return findChild<QAbstractItemView *>(viewMode() == QFileDialog::List ? "listView" : "treeView");
 }
 
-bool PdfPicker::handleKey(int key, int arrow, QWidget *focus)
+bool DocumentPicker::handleKey(int key, int arrow, QWidget *focus)
 {
     auto *view = fileView();
     const bool onFiles = view && focus && (focus == view || view->isAncestorOf(focus));

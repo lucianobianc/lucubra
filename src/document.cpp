@@ -8,11 +8,24 @@
 Document::Document() = default;
 Document::~Document() = default;
 
+bool Document::supportsEpub() { return DocumentEngine::supportsEpub(); }
+
+bool Document::supportsFile(const QString &path)
+{
+    const auto suffix = QFileInfo(path).suffix();
+    return suffix.compare("pdf", Qt::CaseInsensitive) == 0 ||
+        (supportsEpub() && suffix.compare("epub", Qt::CaseInsensitive) == 0);
+}
+
 bool Document::open(const QString &path, QString &error)
 {
+    if (QFileInfo(path).suffix().compare("epub", Qt::CaseInsensitive) == 0 && !supportsEpub()) {
+        error = QStringLiteral("EPUB support requires a build with the MuPDF backend.");
+        return false;
+    }
     auto candidate = DocumentEngine::open(path);
     if (!candidate) {
-        error = QStringLiteral("Could not open the PDF. Check that it is valid and does not require a password.");
+        error = QStringLiteral("Could not open the document. Check that it is valid and does not require a password or DRM.");
         return false;
     }
     QFile file(path);

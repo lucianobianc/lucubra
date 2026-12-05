@@ -34,7 +34,7 @@ QStringList recentFiles()
 void ReaderWindow::openFilePicker()
 {
     annotationMenu_->hide();
-    PdfPicker dialog(this, tabs_ != nullptr);
+    DocumentPicker dialog(this, tabs_ != nullptr);
     QTimer::singleShot(0, &dialog, [&dialog] {
         if (auto *view = dialog.fileView()) view->setFocus();
     });
@@ -72,7 +72,7 @@ void ReaderWindow::createWelcomePage()
     layout->addStretch();
     auto *content = new QVBoxLayout(panel);
     const bool canRestore = tabs_ && tabs_->hasLastSession();
-    auto *title = new QLabel(QStringLiteral("Recent PDFs"), panel);
+    auto *title = new QLabel(QStringLiteral("Recent documents"), panel);
     auto headingFont = title->font();
     headingFont.setBold(true);
     title->setFont(headingFont);
@@ -80,7 +80,7 @@ void ReaderWindow::createWelcomePage()
 
     const auto paths = recentFiles();
     if (paths.isEmpty() && !canRestore) {
-        content->addWidget(new QLabel(QStringLiteral("No recently opened PDFs."), panel));
+        content->addWidget(new QLabel(QStringLiteral("No recently opened documents."), panel));
         content->addStretch();
     } else {
         auto *list = new QListWidget(panel);
@@ -113,7 +113,7 @@ void ReaderWindow::showRecentFiles()
     annotationMenu_->hide();
     QDialog dialog(this);
     dialog.setObjectName("recentFilesDialog");
-    dialog.setWindowTitle(QStringLiteral("Recent PDFs"));
+    dialog.setWindowTitle(QStringLiteral("Recent documents"));
     dialog.resize(600, 420);
     auto *layout = new QVBoxLayout(&dialog);
     auto *list = new QListWidget(&dialog);
@@ -125,7 +125,7 @@ void ReaderWindow::showRecentFiles()
     status->setTextFormat(Qt::PlainText);
     status->setWordWrap(true);
     status->setVisible(list->count() == 0);
-    status->setText(QStringLiteral("No recently opened PDFs."));
+    status->setText(QStringLiteral("No recently opened documents."));
     layout->addWidget(status);
     connect(list, &QListWidget::currentItemChanged, status, &QWidget::hide);
 

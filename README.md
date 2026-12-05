@@ -3,7 +3,7 @@
 <img width="1269" height="1016" alt="image" src="https://github.com/user-attachments/assets/1eba0745-e9b7-4299-a3ab-5c7eada30c52" />
 
 
-A desktop PDF reader with Vi-style controls, tabs, text search and selection,
+A desktop document reader with Vi-style controls, tabs, text search and selection,
 reading themes, and annotations.
 
 ## Download
@@ -19,9 +19,9 @@ AppImage executable and run it.
 
 | Command or shortcut | Action |
 | --- | --- |
-| `o`, `:open` | Open the file picker. Use `j`/`k` to move and `h`/`l` to navigate folders. Use `:open path` to open a PDF directly. |
-| `:recents` | List recently opened PDFs. |
-| `0` on the start screen, `:restore` | Reopen the last session with each PDF’s reading settings. Other PDFs load when you select their tabs. |
+| `o`, `:open` | Open the file picker. Use `j`/`k` to move and `h`/`l` to navigate folders. Use `:open path` to open a document directly. |
+| `:recents` | List recently opened documents. |
+| `0` on the start screen, `:restore` | Reopen the last session with each document’s reading settings. Other documents load when you select their tabs. |
 | `:b [name]`, `:gb 3` | Bookmark the current position or jump to bookmark 3. |
 | `b` | Open a bookmark title field in the bottom bar. Enter saves and Esc cancels. |
 | `Ctrl+1`–`Ctrl+9`, `Ctrl+0` | Jump to bookmark 1–9 or 10. |
@@ -43,10 +43,15 @@ AppImage executable and run it.
 | `Ctrl+C`, `Ctrl+S` | Copy selected text or save annotations. |
 | Right-click, `?` | Open the toolbox or show the full shortcut guide. |
 
-Annotations are saved alongside the PDF in a `.lucubra.json` file. Existing
+Annotations are saved alongside the document in a `.lucubra.json` file. Existing
 Nightreader annotations and recent files are carried over.
 
-Light keeps the PDF in its original colors and follows the system theme for the
+EPUB books use stable pagination. Zoom controls their displayed size, and resizing
+the window preserves page numbers, bookmarks, and annotations. The MuPDF build
+opens EPUB through the file picker, `:open`, recent files, and the command line.
+Advanced EPUB CSS may render with reduced fidelity in MuPDF.
+
+Light keeps the document in its original colors and follows the system theme for the
 interface. Dark, Sepia, and Burgundy also theme the interface and tab bar.
 
 ## Build
@@ -64,7 +69,7 @@ make install BUILD_DIR=build-mupdf CMAKE_ARGS="-DLUCUBRA_PDF_BACKEND=mupdf"
 ```
 
 Use `-DLUCUBRA_PDF_BACKEND=poppler` to select Poppler explicitly. Each build
-links only its selected backend. Both backends currently expose PDF reading.
+links only its selected backend. MuPDF builds support PDF and DRM-free EPUB. Poppler builds support PDF.
 MuPDF is available under AGPLv3 or a commercial license. Builds using its AGPL
 version combine GPLv3 and AGPLv3 code under section 13 of both licenses and must
 meet the AGPLv3 requirements for the combination.

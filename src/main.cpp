@@ -12,10 +12,10 @@ int main(int argc, char **argv)
     QApplication::setDesktopFileName("lucubra");
     QApplication::setWindowIcon(QIcon::fromTheme("lucubra", QIcon(":/icons/lucubra.png")));
     QCommandLineParser parser;
-    parser.setApplicationDescription("A PDF reader with vi navigation and separate annotations.");
+    parser.setApplicationDescription("A document reader with vi navigation and separate annotations.");
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addPositionalArgument("pdf", "PDF documents to open.", "[pdf...]");
+    parser.addPositionalArgument("document", "Documents to open.", "[document...]");
     parser.process(app);
     TabbedReaderWindow window;
     window.show();

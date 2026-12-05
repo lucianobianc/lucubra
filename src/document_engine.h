@@ -5,6 +5,7 @@
 // Exactly one implementation is selected at build time.
 class DocumentEngine {
 public:
+    static bool supportsEpub();
     static std::unique_ptr<DocumentEngine> open(const QString &path);
     ~DocumentEngine();
     int pageCount() const;

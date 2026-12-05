@@ -215,7 +215,7 @@ bool ReaderWindow::executeBookmarkCommand(const QString &name, const QString &ar
     const bool rename = name == "rb" || name == "rbookmark";
     if (!create && !jump && !remove && !rename) return false;
     if (document_.pageCount() == 0) {
-        commandError(QStringLiteral("Open a PDF to use bookmarks."));
+        commandError(QStringLiteral("Open a document to use bookmarks."));
     } else if (!jump && !annotationsWritable_) {
         commandError(QStringLiteral("The bookmark file is protected."));
     } else if (create) {
@@ -248,7 +248,7 @@ bool ReaderWindow::executeBookmarkCommand(const QString &name, const QString &ar
 void ReaderWindow::showChapterList()
 {
     if (chapters_.isEmpty()) {
-        commandError(QStringLiteral("This PDF has no navigable chapters."));
+        commandError(QStringLiteral("This document has no navigable chapters."));
         return;
     }
     command_->hide();
@@ -286,7 +286,7 @@ void ReaderWindow::showChapterList()
 bool ReaderWindow::moveChapter(bool forward)
 {
     if (chapters_.isEmpty()) {
-        position_->setText(QStringLiteral("This PDF has no navigable chapters."));
+        position_->setText(QStringLiteral("This document has no navigable chapters."));
         return false;
     }
     int destination = -1;
@@ -309,7 +309,7 @@ bool ReaderWindow::moveChapter(bool forward)
 bool ReaderWindow::moveSection(bool forward)
 {
     if (outlineByPage_.isEmpty()) {
-        position_->setText(QStringLiteral("This PDF has no navigable sections."));
+        position_->setText(QStringLiteral("This document has no navigable sections."));
         return false;
     }
     // Match the outline indicator's tolerance for destinations rounded to pixels.

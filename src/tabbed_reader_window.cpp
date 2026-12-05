@@ -44,7 +44,7 @@ TabbedReaderWindow::TabbedReaderWindow(QWidget *parent) : QMainWindow(parent)
     layout->setSpacing(0);
     bar_ = new QTabBar(body);
     bar_->setObjectName("documentTabs");
-    bar_->setAccessibleName(QStringLiteral("Open PDFs"));
+    bar_->setAccessibleName(QStringLiteral("Open documents"));
     bar_->setExpanding(false);
     bar_->setUsesScrollButtons(true);
     bar_->setElideMode(Qt::ElideNone);
@@ -133,7 +133,7 @@ void TabbedReaderWindow::restoreLastSession()
     if (firstRestored >= 0 && !selectTab(active >= 0 ? active : firstRestored, false)) ++failed;
     auto *reader = static_cast<ReaderWindow *>(readers_->currentWidget());
     if (failed > 0)
-        reader->statusBar()->showMessage(QStringLiteral("Could not reopen %1 PDF(s) from the last session.").arg(failed), 6000);
+        reader->statusBar()->showMessage(QStringLiteral("Could not reopen %1 document(s) from the last session.").arg(failed), 6000);
     else if (savedTabs.isEmpty())
         reader->statusBar()->showMessage(QStringLiteral("No saved session."), 4000);
     reader->focusReader();

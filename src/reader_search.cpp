@@ -11,7 +11,7 @@ ReaderSearch::ReaderSearch(const Document &document, DocumentView *view, QStatus
 {
     input_ = new QLineEdit(bar);
     input_->setObjectName("findInput");
-    input_->setAccessibleName(QStringLiteral("Find text in PDF"));
+    input_->setAccessibleName(QStringLiteral("Find text in document"));
     input_->setPlaceholderText(QStringLiteral("Find text · Enter to search · Esc to exit"));
     input_->hide();
     bar->addPermanentWidget(input_, 1);

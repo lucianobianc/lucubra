@@ -62,7 +62,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     }
     if (auto *modal = QApplication::activeModalWidget()) {
         if (modal->parentWidget() == this) {
-            if (auto *picker = dynamic_cast<PdfPicker *>(modal); picker && !modified &&
+            if (auto *picker = dynamic_cast<DocumentPicker *>(modal); picker && !modified &&
                 picker->handleKey(key->key(), editing ? 0 : arrow, focus))
                 return true;
             const bool recent = modal->objectName() == "recentFilesDialog";

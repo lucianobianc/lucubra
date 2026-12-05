@@ -23,6 +23,8 @@ public:
     Document();
     ~Document();
     bool open(const QString &path, QString &error);
+    static bool supportsEpub();
+    static bool supportsFile(const QString &path);
     int pageCount() const;
     QImage render(int page, double zoom) const;
     QSizeF pageSize(int page) const;
