@@ -51,9 +51,22 @@ interface. Dark, Sepia, and Burgundy also theme the interface and tab bar.
 
 ## Build
 
-Install a C++17 compiler, CMake, Ninja, pkg-config, Qt 6, and Poppler's Qt 6
-development package. Run `make test` to build and test, then `make install`
+Install a C++17 compiler, CMake, Ninja, pkg-config, Qt 6, and the development
+package for your selected PDF backend (Poppler Qt 6 by default). Run `make test` to build and test, then `make install`
 to install in `~/.local`.
+
+The PDF backend is selected at build time. Poppler is the default. For MuPDF,
+install MuPDF 1.25 or newer (`libmupdf-dev` on Debian) and use a separate build directory.
+
+```sh
+make test BUILD_DIR=build-mupdf CMAKE_ARGS="-DLUCUBRA_PDF_BACKEND=mupdf"
+make install BUILD_DIR=build-mupdf CMAKE_ARGS="-DLUCUBRA_PDF_BACKEND=mupdf"
+```
+
+Use `-DLUCUBRA_PDF_BACKEND=poppler` to select Poppler explicitly. Each build
+links only its selected backend. Both backends currently expose PDF reading.
+MuPDF is licensed under AGPLv3 or a commercial license. Distribution of a MuPDF
+build requires resolving compatibility with Lucubra's GPLv2 license.
 
 The **Release packages** workflow builds downloadable artifacts on demand.
 A tag matching the CMake version, such as `v0.1.0`, also attaches them to a

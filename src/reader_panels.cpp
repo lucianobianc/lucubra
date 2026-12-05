@@ -42,17 +42,15 @@ void ReaderWindow::populateOutline()
     activeOutlineItem_ = nullptr;
     outlineByPage_.clear();
     outlineTree_->clear();
-    std::function<void(const QVector<Poppler::OutlineItem> &, QTreeWidgetItem *, int)> append;
+    std::function<void(const QVector<OutlineEntry> &, QTreeWidgetItem *, int)> append;
     append = [&](const auto &items, QTreeWidgetItem *parent, int depth) {
         for (const auto &entry : items) {
             auto *item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(outlineTree_);
-            item->setText(0, entry.name());
-            const auto destination = entry.destination();
-            const int page = destination && entry.externalFileName().isEmpty() && entry.uri().isEmpty()
-                ? destination->pageNumber() - 1 : -1;
+            item->setText(0, entry.title);
+            const int page = entry.page;
             if (page >= 0 && page < document_.pageCount()) {
                 item->setData(0, Qt::UserRole, page);
-                const double top = destination->isChangeTop() ? std::clamp(destination->top(), 0.0, 1.0) : 0.0;
+                const double top = entry.top;
                 item->setData(0, Qt::UserRole + 1, top);
                 const auto key = qMakePair(page, top);
                 const auto previous = outlineByPage_.constFind(key);
@@ -63,7 +61,7 @@ void ReaderWindow::populateOutline()
                 item->setData(0, Qt::UserRole, -1);
                 item->setFlags(item->flags() & ~Qt::ItemIsSelectable);
             }
-            if (entry.hasChildren()) append(entry.children(), item, depth + 1);
+            append(entry.children, item, depth + 1);
         }
     };
     append(document_.outline(), nullptr, 0);

@@ -9,9 +9,28 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets)
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(Poppler REQUIRED IMPORTED_TARGET poppler-qt6)
+set(LUCUBRA_PDF_BACKEND "poppler" CACHE STRING "PDF backend (poppler or mupdf)")
+set_property(CACHE LUCUBRA_PDF_BACKEND PROPERTY STRINGS poppler mupdf)
+if(LUCUBRA_PDF_BACKEND STREQUAL "poppler")
+  pkg_check_modules(Poppler REQUIRED IMPORTED_TARGET poppler-qt6)
+  set(PDF_BACKEND_SOURCE src/document_poppler.cpp)
+  set(PDF_BACKEND_LIBRARY PkgConfig::Poppler)
+elseif(LUCUBRA_PDF_BACKEND STREQUAL "mupdf")
+  find_path(MUPDF_INCLUDE_DIR NAMES mupdf/fitz.h REQUIRED)
+  find_library(MUPDF_LIBRARY NAMES mupdf REQUIRED)
+  set(PDF_BACKEND_SOURCE src/document_mupdf.cpp)
+  set(PDF_BACKEND_LIBRARY "${MUPDF_LIBRARY}")
+  if(MUPDF_LIBRARY MATCHES "[.]a$")
+    pkg_check_modules(MuPDF REQUIRED mupdf)
+    set(PDF_BACKEND_LIBRARY ${MuPDF_STATIC_LDFLAGS})
+  endif()
+else()
+  message(FATAL_ERROR "LUCUBRA_PDF_BACKEND must be poppler or mupdf")
+endif()
+message(STATUS "Lucubra PDF backend: ${LUCUBRA_PDF_BACKEND}")
 add_library(reader_core
   src/document.cpp
+  ${PDF_BACKEND_SOURCE}
   src/annotations.cpp
   src/page_renderer.cpp
   src/page_canvas.cpp
@@ -29,7 +48,10 @@ add_library(reader_core
   src/tabbed_reader_window.cpp
 )
 target_include_directories(reader_core PUBLIC src)
-target_link_libraries(reader_core PUBLIC Qt6::Widgets PkgConfig::Poppler)
+target_link_libraries(reader_core PUBLIC Qt6::Widgets PRIVATE ${PDF_BACKEND_LIBRARY})
+if(LUCUBRA_PDF_BACKEND STREQUAL "mupdf")
+  target_include_directories(reader_core PRIVATE "${MUPDF_INCLUDE_DIR}")
+endif()
 target_compile_options(reader_core PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(lucubra src/main.cpp resources/lucubra.qrc)
 target_compile_definitions(lucubra PRIVATE LUCUBRA_VERSION="${PROJECT_VERSION}")

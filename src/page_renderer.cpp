@@ -1,13 +1,12 @@
 #include "page_renderer.h"
-#include "document.h"
+#include "document_engine.h"
 #include <QMetaObject>
 #include <QRunnable>
-#include <QVariant>
 
 struct PageRenderer::Session {
     QString path;
-    // This Poppler instance is accessed only by the serial rendering worker.
-    std::unique_ptr<Poppler::Document> document;
+    // This engine instance is accessed only by the serial rendering worker.
+    std::unique_ptr<DocumentEngine> document;
 };
 
 namespace {
@@ -16,11 +15,6 @@ struct Cancellation {
     quint64 expected;
     bool cancelled() const { return generation.load() != expected; }
 };
-
-bool shouldAbort(const QVariant &payload)
-{
-    return reinterpret_cast<const Cancellation *>(payload.value<quintptr>())->cancelled();
-}
 }
 
 PageRenderer::PageRenderer(QObject *parent) : QObject(parent)
@@ -57,15 +51,10 @@ void PageRenderer::request(int page, double zoom, PageCanvas::Theme theme, QImag
         if (!cancellation.cancelled()) {
             if (original.isNull()) {
                 if (!session->document) {
-                    session->document = Poppler::Document::load(session->path);
-                    if (session->document) {
-                        session->document->setRenderHint(Poppler::Document::Antialiasing);
-                        session->document->setRenderHint(Poppler::Document::TextAntialiasing);
-                    }
+                    session->document = DocumentEngine::open(session->path);
                 }
-                if (!cancellation.cancelled())
-                    original = Document::renderPage(session->document.get(), page, zoom,
-                        shouldAbort, QVariant::fromValue(reinterpret_cast<quintptr>(&cancellation)));
+                if (!cancellation.cancelled() && session->document)
+                    original = session->document->render(page, zoom, [&cancellation] { return cancellation.cancelled(); });
             }
             if (!cancellation.cancelled())
                 display = PageCanvas::applyTheme(original, theme, [&cancellation] { return cancellation.cancelled(); });
