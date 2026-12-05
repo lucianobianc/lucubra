@@ -270,3 +270,56 @@ QVector<OutlineEntry> DocumentEngine::outline() const
     fz_drop_outline(ctx, outline);
     return entries;
 }
+
+QVector<DocumentLink> DocumentEngine::links(int index) const
+{
+    if (index < 0 || index >= pageCount()) return {};
+    auto *ctx = impl_->context;
+    fz_page *page = nullptr;
+    fz_link *links = nullptr;
+    fz_var(page);
+    fz_var(links);
+    fz_rect bounds = fz_empty_rect;
+    fz_var(bounds);
+    fz_try(ctx) {
+        page = fz_load_page(ctx, impl_->document, index);
+        bounds = fz_bound_page(ctx, page);
+        links = fz_load_links(ctx, page);
+    }
+    fz_always(ctx) { fz_drop_page(ctx, page); }
+    fz_catch(ctx) { fz_report_error(ctx); fz_drop_link(ctx, links); return {}; }
+    QVector<DocumentLink> result;
+    for (auto *source = links; source; source = source->next) {
+        if (!source->uri) continue;
+        DocumentLink link;
+        link.bounds = normalizedRect(source->rect, bounds);
+        fz_page *destinationPage = nullptr;
+        fz_var(destinationPage);
+        fz_try(ctx) {
+            if (fz_is_external_link(ctx, source->uri)) {
+                link.url = QUrl(QString::fromUtf8(source->uri));
+            } else {
+                const auto destination = fz_resolve_link_dest(ctx, impl_->document, source->uri);
+                const int target = fz_page_number_from_location(ctx, impl_->document, destination.loc);
+                if (target >= 0 && target < pageCount()) {
+                    destinationPage = fz_load_page(ctx, impl_->document, target);
+                    const auto targetBounds = fz_bound_page(ctx, destinationPage);
+                    link.page = target;
+                    link.position = {
+                        std::isfinite(destination.x) && targetBounds.x1 > targetBounds.x0
+                            ? std::clamp(double((destination.x - targetBounds.x0) / (targetBounds.x1 - targetBounds.x0)), 0.0, 1.0) : 0,
+                        std::isfinite(destination.y) && targetBounds.y1 > targetBounds.y0
+                            ? std::clamp(double((destination.y - targetBounds.y0) / (targetBounds.y1 - targetBounds.y0)), 0.0, 1.0) : 0
+                    };
+                }
+            }
+        }
+        fz_always(ctx) { fz_drop_page(ctx, destinationPage); }
+        fz_catch(ctx) { fz_report_error(ctx); link.page = -1; }
+        if (link.page >= 0) result.append(link);
+        else if (link.url.isValid() && QStringList{"http", "https", "mailto"}.contains(link.url.scheme()))
+            result.append(link);
+    }
+    fz_drop_link(ctx, links);
+    return result;
+}

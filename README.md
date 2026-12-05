@@ -20,6 +20,7 @@ AppImage executable and run it.
 | Command or shortcut | Action |
 | --- | --- |
 | `o`, `:open` | Open the file picker. Use `j`/`k` to move and `h`/`l` to navigate folders. Use `:open path` to open a document directly. |
+| `:links` | Choose a link on the current page with `j/k` and Enter. Click links in navigation mode or use `''` to return after a jump. |
 | `:recents` | List recently opened documents. |
 | `0` on the start screen, `:restore` | Reopen the last session with each document’s reading settings. Other documents load when you select their tabs. |
 | `:b [name]`, `:gb 3` | Bookmark the current position or jump to bookmark 3. |
@@ -57,18 +58,20 @@ interface. Dark, Sepia, and Burgundy also theme the interface and tab bar.
 ## Build
 
 Install a C++17 compiler, CMake, Ninja, pkg-config, Qt 6, and the development
-package for your selected PDF backend (Poppler Qt 6 by default). Run `make test` to build and test, then `make install`
+package for your selected document backend (MuPDF 1.25 or newer by default,
+`libmupdf-dev` on Debian). Run `make test` to build and test, then `make install`
 to install in `~/.local`.
 
-The PDF backend is selected at build time. Poppler is the default. For MuPDF,
-install MuPDF 1.25 or newer (`libmupdf-dev` on Debian) and use a separate build directory.
+The document backend is selected at build time. MuPDF is the default.
+For an existing build directory, select it explicitly if Poppler was previously cached.
 
 ```sh
 make test BUILD_DIR=build-mupdf CMAKE_ARGS="-DLUCUBRA_PDF_BACKEND=mupdf"
 make install BUILD_DIR=build-mupdf CMAKE_ARGS="-DLUCUBRA_PDF_BACKEND=mupdf"
 ```
 
-Use `-DLUCUBRA_PDF_BACKEND=poppler` to select Poppler explicitly. Each build
+Install Poppler's Qt 6 development package and use `-DLUCUBRA_PDF_BACKEND=poppler`
+to select Poppler explicitly. Each build
 links only its selected backend. MuPDF builds support PDF and DRM-free EPUB. Poppler builds support PDF.
 MuPDF is available under AGPLv3 or a commercial license. Builds using its AGPL
 version combine GPLv3 and AGPLv3 code under section 13 of both licenses and must

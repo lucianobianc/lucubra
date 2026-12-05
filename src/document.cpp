@@ -57,6 +57,11 @@ QVector<TextGlyph> Document::textGlyphs(int page) const
     return engine_ ? engine_->textGlyphs(page) : QVector<TextGlyph>{};
 }
 
+QVector<DocumentLink> Document::links(int page) const
+{
+    return engine_ ? engine_->links(page) : QVector<DocumentLink>{};
+}
+
 QList<QRectF> Document::findText(int page, const QString &query) const
 {
     return engine_ ? engine_->findText(page, query) : QList<QRectF>{};

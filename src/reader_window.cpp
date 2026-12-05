@@ -6,6 +6,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QDesktopServices>
 #include <QFileInfo>
 #include <QInputDialog>
 #include <QLabel>
@@ -90,6 +91,10 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
         page_ = page;
         highlightOutlinePage(page);
         updateStatus();
+    });
+    connect(view_, &DocumentView::externalLinkRequested, this, [this](const QUrl &url) {
+        if (!QDesktopServices::openUrl(url))
+            statusBar()->showMessage(QStringLiteral("Could not open the link."), 5000);
     });
     connect(view_, &DocumentView::renderFailed, this, [this] {
         statusBar()->showMessage(QStringLiteral("Could not render this page."), 5000);

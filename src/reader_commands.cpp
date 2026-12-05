@@ -63,7 +63,7 @@ void ReaderWindow::completeCommand()
     const bool completingArgument = match.capturedStart(3) >= 0;
     QStringList candidates;
     if (!completingArgument) {
-        candidates = {"bookmark", "bookmarks", "chapter", "dbookmark", "double", "gbookmark", "help", "open", "outline", "page", "quit",
+        candidates = {"bookmark", "bookmarks", "chapter", "dbookmark", "double", "gbookmark", "help", "links", "open", "outline", "page", "quit",
             "recents", "restore", "rotate", "rbookmark", "save", "single", "tab", "tabclose", "tabs", "theme", "wq", "write",
             "zoom", "b", "c", "db", "gb", "h", "o", "p", "q", "rb", "s", "t", "w", "z"};
     } else {
@@ -136,6 +136,11 @@ void ReaderWindow::executeCommand()
         command_->hide();
         tabs_->toggleTabBar();
         focusReader();
+        return;
+    }
+    if (name == "links") {
+        if (!argument.isEmpty()) { commandError(QStringLiteral("Usage: :links")); return; }
+        showLinks();
         return;
     }
     if (name == "outline" || name == "bookmarks") {

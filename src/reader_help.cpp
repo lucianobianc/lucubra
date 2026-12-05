@@ -43,6 +43,9 @@ to switch. <b>Shift+Tab</b> or <code>:tabs</code> hides or shows the tab bar. Pr
 Use <b>j / k</b> to move in focused lists,
 <b>h / l</b> to collapse or expand the outline, and <b>hjkl</b> to move between toolbox controls.
 Press <b>Enter</b> to activate and <b>x</b> to close a popup.</li>
+<li>In navigation mode, click a link to follow a reference or footnote. Web links open in the system browser.
+Use <code>:links</code> to choose a link on the current page with <b>j/k</b>, a number, or <b>Enter</b>.
+Use <b>''</b> to return to your previous reading position.</li>
 <li>In navigation mode, drag across text on a page to select it. Press <b>Ctrl+C</b> to copy.</li>
 <li>Press <b>/</b> or choose <b>Find text…</b> in the toolbox. Type a phrase and press <b>Enter</b> to search.
 In find mode, <b>n / p</b> move to the next or previous match and <b>Esc</b> exits.</li>

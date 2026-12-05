@@ -48,6 +48,7 @@ bool handleNumberedNavigation(QListWidget *list, const QString &text)
 
 void addPickerIndex(QDialog &dialog, QVBoxLayout *layout, QListWidget *list, QLabel *status, const QString &name)
 {
+    dialog.setProperty("numberedPicker", true);
     status->setObjectName("pickerStatus");
     auto *index = new QLineEdit(&dialog);
     index->setObjectName(name);

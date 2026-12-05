@@ -41,11 +41,11 @@ void PageRenderer::setDocument(const QString &path)
     session_->path = path;
 }
 
-void PageRenderer::request(int page, double zoom, PageCanvas::Theme theme, QImage original)
+void PageRenderer::request(int page, double zoom, PageCanvas::Theme theme, QImage original, QVector<DocumentLink> links)
 {
     const auto generation = generation_.load();
     const auto session = session_;
-    pool_.start(QRunnable::create([this, session, generation, page, zoom, theme, original = std::move(original)]() mutable {
+    pool_.start(QRunnable::create([this, session, generation, page, zoom, theme, original = std::move(original), links = std::move(links)]() mutable {
         const Cancellation cancellation{generation_, generation};
         QImage display;
         if (!cancellation.cancelled()) {
@@ -53,15 +53,17 @@ void PageRenderer::request(int page, double zoom, PageCanvas::Theme theme, QImag
                 if (!session->document) {
                     session->document = DocumentEngine::open(session->path);
                 }
-                if (!cancellation.cancelled() && session->document)
+                if (!cancellation.cancelled() && session->document) {
                     original = session->document->render(page, zoom, [&cancellation] { return cancellation.cancelled(); });
+                    if (!cancellation.cancelled()) links = session->document->links(page);
+                }
             }
             if (!cancellation.cancelled())
                 display = PageCanvas::applyTheme(original, theme, [&cancellation] { return cancellation.cancelled(); });
         }
         QMetaObject::invokeMethod(this,
-            [this, generation, page, theme, original = std::move(original), display = std::move(display)] {
-                emit finished(page, theme, original, display, generation_.load() != generation);
+            [this, generation, page, theme, original = std::move(original), display = std::move(display), links = std::move(links)] {
+                emit finished(page, theme, original, display, generation_.load() != generation, links);
             }, Qt::QueuedConnection);
     }));
 }

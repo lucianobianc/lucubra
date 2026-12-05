@@ -127,3 +127,29 @@ QVector<OutlineEntry> DocumentEngine::outline() const
 {
     return convertOutline(impl_->pdf->outline(), pageCount());
 }
+
+QVector<DocumentLink> DocumentEngine::links(int index) const
+{
+    if (index < 0 || index >= pageCount()) return {};
+    const auto page = impl_->pdf->page(index);
+    if (!page) return {};
+    QVector<DocumentLink> result;
+    for (const auto &source : page->links()) {
+        DocumentLink link;
+        link.bounds = source->linkArea();
+        if (source->linkType() == Poppler::Link::Goto) {
+            const auto *target = static_cast<const Poppler::LinkGoto *>(source.get());
+            if (target->isExternal()) continue;
+            const auto destination = target->destination();
+            link.page = destination.pageNumber() - 1;
+            link.position = {destination.isChangeLeft() ? destination.left() : 0,
+                destination.isChangeTop() ? destination.top() : 0};
+        } else if (source->linkType() == Poppler::Link::Browse) {
+            link.url = QUrl(static_cast<const Poppler::LinkBrowse *>(source.get())->url());
+        } else continue;
+        if (link.page >= 0 && link.page < pageCount()) result.append(link);
+        else if (link.url.isValid() && QStringList{"http", "https", "mailto"}.contains(link.url.scheme()))
+            result.append(link);
+    }
+    return result;
+}

@@ -324,3 +324,47 @@ bool ReaderWindow::moveSection(bool forward)
     view_->goToBookmark(destination.key().first, {0, destination.key().second});
     return true;
 }
+
+void ReaderWindow::showLinks()
+{
+    if (document_.pageCount() == 0) { commandError(QStringLiteral("Open a document first.")); return; }
+    const auto links = document_.links(page_);
+    if (links.isEmpty()) { commandError(QStringLiteral("This page has no supported links.")); return; }
+    command_->hide();
+    annotationMenu_->hide();
+    QDialog dialog(this);
+    dialog.setObjectName("linksDialog");
+    dialog.setWindowTitle(QStringLiteral("Links on page %1").arg(page_ + 1));
+    dialog.resize(600, 360);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    list->setObjectName("linksList");
+    list->setAccessibleName(dialog.windowTitle());
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setTextElideMode(Qt::ElideMiddle);
+    const auto glyphs = document_.textGlyphs(page_);
+    for (const auto &link : links) {
+        QString title;
+        for (const auto &glyph : glyphs) {
+            if (!link.bounds.contains(glyph.bounds.center())) continue;
+            title += glyph.text;
+            if (!glyph.separatorAfter.isNull()) title += glyph.separatorAfter;
+        }
+        title = title.simplified();
+        const auto destination = link.page >= 0 ? QStringLiteral("Page %1").arg(link.page + 1) : link.url.toDisplayString();
+        const auto caption = title.isEmpty() ? destination : QStringLiteral("%1 — %2").arg(title, destination);
+        auto *item = new QListWidgetItem(QStringLiteral("%1: %2").arg(list->count() + 1).arg(caption), list);
+        item->setToolTip(destination);
+    }
+    list->setCurrentRow(0);
+    layout->addWidget(list);
+    auto *status = new QLabel(&dialog);
+    status->hide();
+    layout->addWidget(status);
+    addPickerIndex(dialog, layout, list, status, QStringLiteral("linkIndex"));
+    connect(list, &QListWidget::itemActivated, &dialog, &QDialog::accept);
+    list->setFocus();
+    if (dialog.exec() == QDialog::Accepted && list->currentRow() >= 0)
+        view_->followLink(links[list->currentRow()]);
+    view_->setFocus();
+}

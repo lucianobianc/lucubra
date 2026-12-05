@@ -19,6 +19,7 @@ public:
     void setRenderingEnabled(bool enabled);
     void goToPage(int page, bool bottom = false);
     void toggleJumpPosition();
+    void followLink(const DocumentLink &link);
     void setZoom(double zoom);
     void setTwoPageView(bool enabled);
     void rotatePages(int quarterTurns);
@@ -46,6 +47,7 @@ signals:
     void annotationEraseRequested(int index);
     void annotationToolsRequested(QPoint globalPosition);
     void renderFailed();
+    void externalLinkRequested(QUrl url);
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;

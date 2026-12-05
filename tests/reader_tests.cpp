@@ -302,6 +302,122 @@ private slots:
         }
         QSettings().remove("lastSession");
     }
+    void documentLinksPreserveSelectionRotationAndJumpOrigin() {
+        const auto path = directory_.filePath("pdf-links.pdf");
+        const QByteArray content = "BT /F1 18 Tf 50 700 Td (Reference text) Tj ET";
+        QVERIFY(writePdf(path, {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R /Annots [7 0 R 8 0 R 9 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Length " + QByteArray::number(content.size()) + " >>\nstream\n" + content + "\nendstream",
+            "<< /Type /Annot /Subtype /Link /Rect [48 690 150 720] /Border [0 0 0] /Dest [4 0 R /XYZ 100 600 null] >>",
+            "<< /Type /Annot /Subtype /Link /Rect [200 690 300 720] /A << /S /URI /URI (https://example.org/reference) >> >>",
+            "<< /Type /Annot /Subtype /Link /Rect [350 690 450 720] /A << /S /URI /URI (javascript:alert) >> >>"
+        }));
+        Document document;
+        QString error;
+        QVERIFY(document.open(path, error));
+        const auto links = document.links(0);
+        QCOMPARE(links.size(), 2);
+        const auto internal = std::find_if(links.cbegin(), links.cend(), [](const auto &link) { return link.page == 1; });
+        const auto external = std::find_if(links.cbegin(), links.cend(), [](const auto &link) { return !link.url.isEmpty(); });
+        QVERIFY(internal != links.cend());
+        QVERIFY(external != links.cend());
+        DocumentView view;
+        view.resize(1100, 800);
+        view.show();
+        view.activateWindow();
+        view.setDocument(&document);
+        waitForRendering(&view);
+        auto *canvas = view.pageCanvas(0);
+        QCOMPARE(canvas->links().size(), 2);
+        const QPoint origin(view.horizontalScrollBar()->value(), view.verticalScrollBar()->value());
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->mapPageRect(internal->bounds).center().toPoint());
+        QCOMPARE(view.currentPage(), 1);
+        view.toggleJumpPosition();
+        QCOMPARE(view.currentPage(), 0);
+        QCOMPARE(view.verticalScrollBar()->value(), origin.y());
+        QCOMPARE(view.horizontalScrollBar()->value(), origin.x());
+        waitForRendering(&view);
+        const auto glyphs = document.textGlyphs(0);
+        const auto pixel = [canvas, &glyphs](int index) { return canvas->mapPageRect(glyphs[index].bounds).center().toPoint(); };
+        drag(*canvas, pixel(0), pixel(8));
+        QCOMPARE(view.selectedText(), QString("Reference"));
+        QCOMPARE(view.currentPage(), 0);
+        QSignalSpy urls(&view, &DocumentView::externalLinkRequested);
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->mapPageRect(external->bounds).center().toPoint());
+        QCOMPARE(urls.count(), 1);
+        QCOMPARE(urls.first().at(0).toUrl(), QUrl("https://example.org/reference"));
+        QCOMPARE(view.currentPage(), 0);
+        view.setTool(PageCanvas::Tool::Highlight);
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->mapPageRect(internal->bounds).center().toPoint());
+        QCOMPARE(view.currentPage(), 0);
+        view.setTool(PageCanvas::Tool::Navigate);
+        view.rotatePages(1);
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->mapPageRect(internal->bounds).center().toPoint());
+        QCOMPARE(view.currentPage(), 1);
+
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(path));
+        bool sawList = false;
+        command(window, "links", [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto *list = dialog->findChild<QListWidget *>("linksList");
+            if (!list) { dialog->reject(); return; }
+            sawList = list->count() == 2 && dialog->findChildren<QAbstractButton *>().isEmpty();
+            QTest::keyClicks(list, "jk");
+            QTest::keyClick(list, Qt::Key_Return);
+        });
+        QVERIFY(sawList);
+        QCOMPARE(window.currentPage(), 1);
+        window.activateWindow();
+        QApplication::processEvents();
+        QTest::keyClicks(window.findChild<DocumentView *>(), "''");
+        QCOMPARE(window.currentPage(), 0);
+        command(window, "links", [&] {
+            if (auto *dialog = QApplication::activeModalWidget()) QTest::keyClick(dialog, Qt::Key_Escape);
+        });
+        QCOMPARE(window.currentPage(), 0);
+    }
+
+    void epubFootnotesAndBacklinks() {
+        if (!Document::supportsEpub()) QSKIP("EPUB is supported by the MuPDF build.");
+        const auto path = directory_.filePath("footnotes.epub");
+        QVERIFY(writeEpubFixture(path, false));
+        Document document;
+        QString error;
+        QVERIFY(document.open(path, error));
+        const auto links = document.links(0);
+        const auto note = std::find_if(links.cbegin(), links.cend(), [](const auto &link) { return link.page > 0; });
+        QVERIFY(note != links.cend());
+        QVERIFY(note->position.y() > 0);
+        DocumentView view;
+        view.resize(700, 600);
+        view.show();
+        view.activateWindow();
+        view.setDocument(&document);
+        waitForRendering(&view);
+        const int originalScroll = view.verticalScrollBar()->value();
+        auto *page = view.pageCanvas(0);
+        QTest::mouseClick(page, Qt::LeftButton, Qt::NoModifier, page->mapPageRect(note->bounds).center().toPoint());
+        QCOMPARE(view.currentPage(), note->page);
+        waitForRendering(&view);
+        const auto backlinks = document.links(note->page);
+        const auto backlink = std::find_if(backlinks.cbegin(), backlinks.cend(), [](const auto &link) { return link.page == 0; });
+        QVERIFY(backlink != backlinks.cend());
+        auto *footnotePage = view.pageCanvas(note->page);
+        QTest::mouseClick(footnotePage, Qt::LeftButton, Qt::NoModifier, footnotePage->mapPageRect(backlink->bounds).center().toPoint());
+        QCOMPARE(view.currentPage(), 0);
+        view.followLink(*note);
+        view.toggleJumpPosition();
+        QCOMPARE(view.currentPage(), 0);
+        QVERIFY(view.verticalScrollBar()->value() >= originalScroll);
+    }
+
     void annotationRoundTripAndValidation() {
         const QString path = directory_.filePath("marks.pdf");
         AnnotationStore original;

@@ -65,11 +65,9 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
             if (auto *picker = dynamic_cast<DocumentPicker *>(modal); picker && !modified &&
                 picker->handleKey(key->key(), editing ? 0 : arrow, focus))
                 return true;
-            const bool recent = modal->objectName() == "recentFilesDialog";
-            const bool chapters = modal->objectName() == "chapterDialog";
-            if (recent || chapters) {
-                auto *list = modal->findChild<QListWidget *>(recent ? "recentFilesList" : "chapterList");
-                auto *index = modal->findChild<QLineEdit *>(recent ? "recentFileIndex" : "chapterIndex");
+            if (modal->property("numberedPicker").toBool()) {
+                auto *list = modal->findChild<QListWidget *>();
+                auto *index = modal->findChild<QLineEdit *>();
                 if (escape && index->isVisible()) {
                     index->hide();
                     modal->findChild<QLabel *>("pickerStatus")->hide();

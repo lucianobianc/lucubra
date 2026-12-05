@@ -12,6 +12,7 @@ public:
     QSizeF pageSize(int page) const;
     QImage render(int page, double zoom, const std::function<bool()> &shouldAbort = {}) const;
     QVector<TextGlyph> textGlyphs(int page) const;
+    QVector<DocumentLink> links(int page) const;
     QList<QRectF> findText(int page, const QString &query) const;
     QVector<OutlineEntry> outline() const;
 private:

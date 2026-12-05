@@ -12,7 +12,7 @@ inline bool writeEpubFixture(const QString &path, bool legacyToc = true)
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter One</title>
 <link rel="stylesheet" type="text/css" href="style.css"/></head><body>
 <h1 id="one">Chapter One</h1><img src="illustration.png" alt="Red illustration"/>
-<p>The opening paragraph contains readable text.</p><h2 id="section">First Section</h2>)";
+<p>The opening paragraph contains readable text. <a id="reference" href="two.xhtml#note">Note one</a> and <a href="https://example.org/reference">a web reference</a>.</p><h2 id="section">First Section</h2>)";
     for (int i = 0; i < 75; ++i)
         chapter += "<p>The quartz lantern illuminates a café and a quiet room. Reading this long chapter should preserve every bookmark.</p>";
     chapter += "</body></html>";
@@ -51,7 +51,7 @@ inline bool writeEpubFixture(const QString &path, bool legacyToc = true)
 <navPoint id="two" playOrder="3"><navLabel><text>Chapter Two</text></navLabel><content src="two.xhtml#two"/></navPoint></navMap></ncx>)"},
         {"OEBPS/one.xhtml", chapter},
         {"OEBPS/two.xhtml", R"(<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter Two</title></head>
-<body><h1 id="two">Chapter Two</h1><p>The final chapter ends the book.</p></body></html>)"},
+<body><h1 id="two">Chapter Two</h1><p id="note">The final chapter ends the book. <a href="one.xhtml#reference">Back to text</a></p></body></html>)"},
         {"OEBPS/style.css", "body { font-family: serif; } h1 { color: #223366; } img { width: 80px; height: 40px; }"},
         {"OEBPS/illustration.png", imageData}
     };
