@@ -8,5 +8,5 @@ enum class ReaderIcon {
     Bookmarks, AddBookmark, Find, RotateRight, RotateLeft
 };
 
-// Original vector artwork, distributed under the project's GPL v2 license.
+// Original vector artwork, distributed under the project's GPL-3.0-or-later license.
 QIcon readerIcon(ReaderIcon icon, QColor foreground);
