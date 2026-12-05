@@ -72,4 +72,5 @@ The **Release packages** workflow builds downloadable artifacts on demand.
 A tag matching the CMake version, such as `v0.1.0`, also attaches them to a
 draft release.
 
-[GPL v2](LICENSE)
+Lucubra is licensed under the [GNU General Public License](LICENSE), either
+version 3 or, at your option, any later version (`GPL-3.0-or-later`).
