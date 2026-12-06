@@ -1,11 +1,5 @@
 #include "reader_popups.h"
-#include "document.h"
-#include <QAbstractItemView>
 #include <QApplication>
-#include <QDialogButtonBox>
-#include <QDir>
-#include <QFileInfo>
-#include <QFileSystemModel>
 #include <QGridLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -112,48 +106,4 @@ void moveToolboxFocus(QGridLayout *layout, int arrow)
     if (next) next->setFocus();
 }
 
-DocumentPicker::DocumentPicker(QWidget *parent, bool multiple) : QFileDialog(parent)
-{
-    setOption(QFileDialog::DontUseNativeDialog);
-    setWindowTitle(QStringLiteral("Open document"));
-    setFileMode(multiple ? QFileDialog::ExistingFiles : QFileDialog::ExistingFile);
-    setNameFilter(Document::supportsEpub()
-        ? QStringLiteral("PDF and EPUB documents (*.pdf *.epub)")
-        : QStringLiteral("PDF documents (*.pdf)"));
-    if (auto *buttons = findChild<QDialogButtonBox *>()) buttons->hide();
-}
-
-QAbstractItemView *DocumentPicker::fileView() const
-{
-    return findChild<QAbstractItemView *>(viewMode() == QFileDialog::List ? "listView" : "treeView");
-}
-
-bool DocumentPicker::handleKey(int key, int arrow, QWidget *focus)
-{
-    auto *view = fileView();
-    const bool onFiles = view && focus && (focus == view || view->isAncestorOf(focus));
-    if (key == Qt::Key_Return || key == Qt::Key_Enter) {
-        if (onFiles) {
-            const QFileInfo entry(view->currentIndex().data(QFileSystemModel::FilePathRole).toString());
-            if (entry.isDir()) setDirectory(entry.absoluteFilePath());
-            else accept();
-            return true;
-        }
-        if (focus && focus == findChild<QLineEdit *>("fileNameEdit")) {
-            accept();
-            return true;
-        }
-    }
-    if (!onFiles || !arrow) return false;
-    if (arrow == Qt::Key_Left) {
-        auto parent = directory();
-        if (parent.cdUp()) setDirectory(parent);
-    } else if (arrow == Qt::Key_Right) {
-        const QFileInfo entry(view->currentIndex().data(QFileSystemModel::FilePathRole).toString());
-        if (entry.isDir()) setDirectory(entry.absoluteFilePath());
-    } else {
-        sendNavigationArrow(view, arrow);
-    }
-    return true;
-}
 }

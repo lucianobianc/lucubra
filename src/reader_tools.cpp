@@ -11,7 +11,6 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QMenu>
-#include <QSignalBlocker>
 #include <QToolButton>
 #include <QWidgetAction>
 using namespace ReaderPopups;
@@ -118,25 +117,12 @@ void ReaderWindow::createAnnotationTools()
     addButton(save, ReaderIcon::Save, 2, 4);
     annotationActions_.append(save);
     connect(save, &QAction::triggered, this, [this] { annotationMenu_->hide(); saveAnnotations(true); });
-    themeSelector_ = new QComboBox(body);
-    themeSelector_->setObjectName("readingTheme");
-    for (const auto &name : {QStringLiteral("Light"), QStringLiteral("Dark"), QStringLiteral("Sepia"), QStringLiteral("Burgundy")}) {
-        themeSelector_->addItem(QString{});
-        const int index = themeSelector_->count() - 1;
-        themeSelector_->setItemData(index, name, Qt::ToolTipRole);
-        themeSelector_->setItemData(index, name, Qt::AccessibleTextRole);
-    }
-    themeSelector_->setAccessibleName(QStringLiteral("Reading mode"));
-    themeSelector_->setToolTip(QStringLiteral("Reading mode"));
-    themeSelector_->setIconSize(QSize(24, 24));
-    layout->addWidget(themeSelector_, 0, 3);
-    connect(themeSelector_, &QComboBox::currentIndexChanged, this, &ReaderWindow::applyTheme);
     auto *outline = outlineDock_->toggleViewAction();
     outline->setText(QStringLiteral("Outline [Tab]"));
     addButton(recentsAction_, ReaderIcon::Recents, 0, 0);
     addButton(outline, ReaderIcon::Outline, 0, 1);
     addButton(twoPageAction_, ReaderIcon::TwoPages, 0, 2);
-    addButton(helpAction_, ReaderIcon::Help, 0, 4);
+    addButton(helpAction_, ReaderIcon::Help, 0, 3);
     auto *bookmarks = new QAction(QStringLiteral("Bookmarks [Ctrl+Tab]"), this);
     addButton(bookmarks, ReaderIcon::Bookmarks, 3, 0);
     connect(bookmarks, &QAction::triggered, this, [this] {
@@ -152,7 +138,7 @@ void ReaderWindow::createAnnotationTools()
     addButton(find, ReaderIcon::Find, 3, 2);
     connect(find, &QAction::triggered, this, [this] {
         annotationMenu_->hide();
-        search_->begin();
+        beginFind();
     });
     const auto addRotation = [this, addButton](const QString &title, ReaderIcon icon, int column, int turns) {
         auto *action = new QAction(title, this);
@@ -184,11 +170,6 @@ void ReaderWindow::applyTheme(int index)
     if (index < 0 || index > 3) return;
     readingTheme_ = index;
     view_->setTheme(static_cast<PageCanvas::Theme>(index));
-    const QSignalBlocker blocker(themeSelector_);
-    themeSelector_->setCurrentIndex(index);
-    const auto modeName = themeSelector_->itemData(index, Qt::AccessibleTextRole).toString();
-    themeSelector_->setToolTip(modeName);
-    themeSelector_->setAccessibleDescription(modeName);
     const auto colors = themePalette();
     if (tabs_) tabs_->updateTheme(*this);
     setPalette(colors);
@@ -229,8 +210,6 @@ void ReaderWindow::updateToolIcons(QColor foreground)
     if (toolIconForeground_ == foreground) return;
     toolIconForeground_ = foreground;
     for (const auto &entry : iconActions_) entry.first->setIcon(readerIcon(entry.second, foreground));
-    const ReaderIcon modes[] = {ReaderIcon::Light, ReaderIcon::Dark, ReaderIcon::Sepia, ReaderIcon::Burgundy};
-    for (int i = 0; i < 4; ++i) themeSelector_->setItemIcon(i, readerIcon(modes[i], foreground));
     const ReaderIcon strokes[] = {ReaderIcon::ThinStroke, ReaderIcon::MediumStroke, ReaderIcon::ThickStroke};
     for (int i = 0; i < 3; ++i) strokeSelector_->setItemIcon(i, readerIcon(strokes[i], foreground));
 }

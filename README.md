@@ -17,39 +17,36 @@ AppImage executable and run it.
 
 ## Use
 
-| Command or shortcut | Action |
+Keys in sequences such as `gp` are pressed one after another. Prefixes show their
+available continuations in the bottom bar. Enter confirms input and Esc cancels.
+
+| Keys | Action |
 | --- | --- |
-| `o`, `:open` | Open the file picker. Use `j`/`k` to move and `h`/`l` to navigate folders. Use `:open path` to open a document directly. |
-| `:links` | Choose a link on the current page with `j/k` and Enter. Click links in navigation mode or use `''` to return after a jump. |
-| `:recents` | List recently opened documents. |
-| `0` on the start screen, `:restore` | Reopen the last session with each document’s reading settings. Other documents load when you select their tabs. |
-| `:b [name]`, `:gb 3` | Bookmark the current position or jump to bookmark 3. |
-| `b` | Open a bookmark title field in the bottom bar. Enter saves and Esc cancels. |
-| `Ctrl+1`–`Ctrl+9`, `Ctrl+0` | Jump to bookmark 1–9 or 10. |
-| `Ctrl+Tab`, `:rb 3`, `:db 3` | Toggle bookmarks, rename bookmark 3, or delete it. |
-| `:outline`, `:bookmarks` | Toggle the outline or bookmarks panel. |
-| `h` / `j` / `k` / `l` | Scroll left, down, up, or right. |
-| `''` | Toggle between the current reading position and the position before the last jump. |
-| `Space` / `Shift+Space`, `:12` | Go to the next page, previous page, or page 12. |
-| `J` / `K`, `H` / `L` | Jump to the next/previous outline section or previous/next chapter. |
-| `/`, then `n` / `p` | Find text, then go to the next or previous match. |
-| `Tab` | Toggle the outline while reading or autocomplete in the command field. |
-| `+` / `-`, Ctrl + mouse wheel | Zoom in or out. |
-| `:zoom 150%`, `:z 150` | Set zoom to a percentage from 50% to 600%. |
-| `1` / `2`, `r` / `R`, `t` | Switch page layout, rotate, or cycle reading themes. |
-| `Alt+1`–`Alt+9`, `:tab 3` | Switch PDF tabs. |
-| `Shift+Tab`, `:tabs` | Toggle the tab bar. |
-| `x`, `:q` | Close the focused popup, panel, or PDF tab, or quit Lucubra with `:q`. |
-| `Shift+X` | Reopen the last closed PDF tab with its reading settings. |
-| `Ctrl+C`, `Ctrl+S` | Copy selected text or save annotations. |
-| Right-click, `?` | Open the toolbox or show the full shortcut guide. |
+| `o` | Enter a document path. Tab completes files and folders. |
+| `gr`, `gs`, `0` on the start screen | Recent files, restore session, or restore from the start screen. In recents use j/k, Enter, 1–9, or g followed by a number and Enter. |
+| `h` / `j` / `k` / `l`, `d` / `u` | Scroll or move half a screen down/up. |
+| `Space` / `Shift+Space`, `gg` / `G`, `gp` | Next/previous page, first/end, or enter a page number. |
+| `J` / `K`, `H` / `L`, `gc` | Next/previous section, previous/next chapter, or enter a chapter number. |
+| `gl`, `''` | Choose a link on the current page or return to the position before the last jump. |
+| `/`, then `n` / `p` | Find text, then next/previous match. |
+| `Tab`, `Ctrl+Tab`, `fo`, `fb` | Toggle outline/bookmarks or focus their lists. Esc returns to the document, x hides the focused panel. |
+| `b`, `gb`, `Ctrl+1`–`Ctrl+9`, `Ctrl+0` | Enter an optional bookmark title, enter a bookmark number, or jump to bookmarks 1–10. |
+| `r` / `d` in bookmarks | Rename/delete the selected bookmark. |
+| `+` / `-`, Ctrl + mouse wheel, `z` | Zoom or enter a percentage (50–600%). |
+| `1` / `2`, `r` / `R` | Single/double pages with cover alone, or rotate clockwise/counterclockwise. |
+| `t`, `T` | Cycle themes or select light, dark, sepia, or burgundy. Tab completes names. |
+| `Alt+1`–`Alt+9`, `Alt+0`, `gt` | Switch tabs 1–10 or enter any tab number. |
+| `Shift+Tab`, `x`, `gx`, `Shift+X` | Toggle tab bar, close current/specified tab, or reopen the last closed tab. |
+| `Ctrl+C`, `Ctrl+S`, `Ctrl+Z` | Copy selection, save annotations, or undo an annotation change. |
+| Right-click, `a`, `?` | Open the toolbox or show the full shortcut guide. |
+| `q`, `ZZ` | Quit, or save and quit. |
 
 Annotations are saved alongside the document in a `.lucubra.json` file. Existing
 Nightreader annotations and recent files are carried over.
 
 EPUB books use stable pagination. Zoom controls their displayed size, and resizing
 the window preserves page numbers, bookmarks, and annotations. The MuPDF build
-opens EPUB through the file picker, `:open`, recent files, and the command line.
+opens EPUB through the `o` path field, recent files, and the command line.
 Advanced EPUB CSS may render with reduced fidelity in MuPDF.
 
 Light keeps the document in its original colors and follows the system theme for the

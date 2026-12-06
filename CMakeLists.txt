@@ -37,7 +37,7 @@ add_library(reader_core
   src/document_view.cpp
   src/icons.cpp
   src/reader_window.cpp
-  src/reader_commands.cpp
+  src/reader_entry.cpp
   src/reader_input.cpp
   src/reader_tools.cpp
   src/reader_panels.cpp

@@ -1,5 +1,5 @@
 #pragma once
-#include <QFileDialog>
+#include <QDialog>
 
 class QAbstractItemView;
 class QGridLayout;
@@ -18,10 +18,4 @@ int navigationArrow(const QString &text);
 void sendNavigationArrow(QWidget *target, int arrow);
 void moveToolboxFocus(QGridLayout *layout, int arrow);
 
-class DocumentPicker : public QFileDialog {
-public:
-    DocumentPicker(QWidget *parent, bool multiple);
-    QAbstractItemView *fileView() const;
-    bool handleKey(int key, int arrow, QWidget *focus);
-};
 }

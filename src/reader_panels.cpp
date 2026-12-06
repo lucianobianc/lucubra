@@ -5,7 +5,6 @@
 #include <QApplication>
 #include <QDialog>
 #include <QDockWidget>
-#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -170,11 +169,8 @@ void ReaderWindow::editBookmark(int id, bool remove)
     if (remove) {
         annotations_.bookmarks.removeIf([id](const Bookmark &bookmark) { return bookmark.id == id; });
     } else {
-        bool accepted = false;
-        const auto name = QInputDialog::getText(this, QStringLiteral("Rename bookmark"),
-            QStringLiteral("Name"), QLineEdit::Normal, mark->name, &accepted).trimmed();
-        if (!accepted || name == mark->name) return;
-        mark->name = name;
+        beginEntry(Entry::RenameBookmark, id);
+        return;
     }
     updateBookmarksList();
     dirty_ = true;
@@ -189,7 +185,7 @@ void ReaderWindow::promptBookmark()
         return;
     }
     annotationMenu_->hide();
-    command_->hide();
+    finishEntry();
     search_->input()->hide();
     bookmarkTitle_->clear();
     bookmarkTitle_->show();
@@ -205,82 +201,6 @@ bool ReaderWindow::addBookmark(const QString &name)
     dirty_ = true;
     if (saveAnnotations()) statusBar()->showMessage(QStringLiteral("Bookmark %1 saved.").arg(annotations_.bookmarks.last().id), 3000);
     return true;
-}
-
-bool ReaderWindow::executeBookmarkCommand(const QString &name, const QString &argument)
-{
-    const bool create = name == "b" || name == "bookmark";
-    const bool jump = name == "gb" || name == "gbookmark";
-    const bool remove = name == "db" || name == "dbookmark";
-    const bool rename = name == "rb" || name == "rbookmark";
-    if (!create && !jump && !remove && !rename) return false;
-    if (document_.pageCount() == 0) {
-        commandError(QStringLiteral("Open a document to use bookmarks."));
-    } else if (!jump && !annotationsWritable_) {
-        commandError(QStringLiteral("The bookmark file is protected."));
-    } else if (create) {
-        if (!addBookmark(argument)) {
-            commandError(QStringLiteral("No more bookmark numbers are available."));
-            return true;
-        }
-        command_->hide();
-        view_->setFocus();
-    } else if (jump && argument.isEmpty()) {
-        command_->hide();
-        bookmarksDock_->show();
-        bookmarksList_->setFocus();
-    } else {
-        const int id = argument.toInt();
-        if (!bookmarkById(id)) {
-            commandError(QStringLiteral("Enter an existing bookmark number."));
-            return true;
-        }
-        command_->hide();
-        if (jump) jumpToBookmark(id);
-        else {
-            editBookmark(id, remove);
-            view_->setFocus();
-        }
-    }
-    return true;
-}
-
-void ReaderWindow::showChapterList()
-{
-    if (chapters_.isEmpty()) {
-        commandError(QStringLiteral("This document has no navigable chapters."));
-        return;
-    }
-    command_->hide();
-    QDialog dialog(this);
-    dialog.setObjectName("chapterDialog");
-    dialog.setWindowTitle(QStringLiteral("Chapters"));
-    dialog.resize(520, 360);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *list = new QListWidget(&dialog);
-    list->setObjectName("chapterList");
-    int current = 0;
-    int currentStart = -1;
-    for (int i = 0; i < chapters_.size(); ++i) {
-        const auto &chapter = chapters_[i];
-        list->addItem(QStringLiteral("%1: %2 — page %3").arg(i + 1).arg(chapter.title).arg(chapter.page + 1));
-        if (chapter.page <= page_ && chapter.page > currentStart) {
-            current = i;
-            currentStart = chapter.page;
-        }
-    }
-    list->setCurrentRow(current);
-    layout->addWidget(list);
-    auto *status = new QLabel(&dialog);
-    status->hide();
-    layout->addWidget(status);
-    connect(list, &QListWidget::currentItemChanged, status, &QWidget::hide);
-    addPickerIndex(dialog, layout, list, status, QStringLiteral("chapterIndex"));
-    connect(list, &QListWidget::itemActivated, &dialog, &QDialog::accept);
-    list->setFocus();
-    if (dialog.exec() == QDialog::Accepted && list->currentRow() >= 0)
-        showPage(chapters_[list->currentRow()].page);
-    else scroll_->setFocus();
 }
 
 bool ReaderWindow::moveChapter(bool forward)
@@ -327,10 +247,10 @@ bool ReaderWindow::moveSection(bool forward)
 
 void ReaderWindow::showLinks()
 {
-    if (document_.pageCount() == 0) { commandError(QStringLiteral("Open a document first.")); return; }
+    if (document_.pageCount() == 0) { entryError(QStringLiteral("Open a document first.")); return; }
     const auto links = document_.links(page_);
-    if (links.isEmpty()) { commandError(QStringLiteral("This page has no supported links.")); return; }
-    command_->hide();
+    if (links.isEmpty()) { entryError(QStringLiteral("This page has no supported links.")); return; }
+    finishEntry();
     annotationMenu_->hide();
     QDialog dialog(this);
     dialog.setObjectName("linksDialog");

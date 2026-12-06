@@ -12,7 +12,7 @@ class TabbedReaderWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit TabbedReaderWindow(QWidget *parent = nullptr);
-    bool openDocument(const QString &path);
+    bool openDocument(const QString &path, bool reportOpenError = true);
 protected:
     void closeEvent(QCloseEvent *event) override;
 private:

@@ -69,11 +69,11 @@ ReaderWindow *TabbedReaderWindow::readerAt(int index) const
     return static_cast<ReaderWindow *>(readers_->widget(index + 1));
 }
 
-bool TabbedReaderWindow::openDocument(const QString &path)
+bool TabbedReaderWindow::openDocument(const QString &path, bool reportOpenError)
 {
     const int index = addPendingTab(path, {});
     const bool alreadyLoaded = !pendingTabs_.contains(readerAt(index));
-    if (!selectTab(index)) return false;
+    if (!selectTab(index, reportOpenError)) return false;
     if (alreadyLoaded) readerAt(currentTab())->rememberRecentFile(readerAt(currentTab())->document_.path());
     return true;
 }

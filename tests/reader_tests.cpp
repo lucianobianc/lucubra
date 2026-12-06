@@ -15,7 +15,6 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QContextMenuEvent>
-#include <QFileDialog>
 #include <QMessageBox>
 #include <QMenu>
 #include <QToolBar>
@@ -72,18 +71,40 @@ private:
         if (!view->isRendering()) return;
         QTRY_VERIFY_WITH_TIMEOUT(!view->isRendering(), 10000);
     }
-    static void command(ReaderWindow &window, const QString &text, std::function<void()> dialogAction = {}) {
-        auto *scroll = window.findChild<QScrollArea *>("pageScroll");
-        auto *input = window.findChild<QLineEdit *>("pageCommand");
+    static void perform(ReaderWindow &window, const QString &keys, std::function<void()> dialogAction = {}) {
+        auto *view = window.findChild<DocumentView *>();
         window.activateWindow();
         QApplication::processEvents();
-        scroll->setFocus();
-        QTest::keyClicks(scroll, ":");
-        QTest::keyClicks(input, text);
+        if (auto *input = window.findChild<QLineEdit *>("actionInput"); input->isVisible())
+            QTest::keyClick(input, Qt::Key_Escape);
+        view->setFocus();
+        const auto separator = keys.indexOf(' ');
+        const auto sequence = separator < 0 ? keys : keys.left(separator);
+        const auto value = separator < 0 ? QString{} : keys.mid(separator + 1);
         if (dialogAction) QTimer::singleShot(0, std::move(dialogAction));
-        QTest::keyClick(input, Qt::Key_Return);
+        if (sequence == "save") QTest::keyClick(view, Qt::Key_S, Qt::ControlModifier);
+        else if (sequence == "outline") QTest::keyClick(view, Qt::Key_Tab);
+        else if (sequence == "bookmarks") QTest::keyClick(view, Qt::Key_Tab, Qt::ControlModifier);
+        else if (sequence == "tabs") QTest::keyClick(view, Qt::Key_Tab, Qt::ShiftModifier);
+        else QTest::keyClicks(view, sequence);
+        auto *input = window.findChild<QLineEdit *>(sequence == "b" ? "bookmarkTitle" : "actionInput");
+        if (input->isVisible()) {
+            input->setText(value);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
         QApplication::processEvents();
-        waitForRendering(window.findChild<DocumentView *>());
+        waitForRendering(view);
+    }
+    static void deleteBookmark(ReaderWindow &window, int id) {
+        perform(window, "fb");
+        auto *list = window.findChild<QListWidget *>("bookmarksList");
+        for (int i = 0; i < list->count(); ++i) {
+            if (list->item(i)->data(Qt::UserRole).toInt() != id) continue;
+            list->setCurrentRow(i);
+            QTest::keyClicks(list, "d");
+            break;
+        }
+        QTest::keyClick(list, Qt::Key_Escape);
     }
     static QAction *action(ReaderWindow &window, const QString &text) {
         waitForRendering(window.findChild<DocumentView *>());
@@ -213,12 +234,12 @@ private slots:
             QVERIFY(window.openDocument(pdf_));
             auto *stack = window.findChild<QStackedWidget *>("documentReaders");
             auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
-            auto *input = reader->findChild<QLineEdit *>("pageCommand");
+            auto *input = reader->findChild<QLineEdit *>("actionInput");
             auto *view = reader->findChild<DocumentView *>();
-            QTest::keyClicks(view, ":");
-            QTest::keyClicks(input, "o " + path.left(path.size() - 5));
+            QTest::keyClicks(view, "o");
+            QTest::keyClicks(input, path.left(path.size() - 5));
             QTest::keyClick(input, Qt::Key_Tab);
-            QCOMPARE(input->text(), ":o " + path);
+            QCOMPARE(input->text(), "" + path);
             QTest::keyClick(input, Qt::Key_Return);
             reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
             view = reader->findChild<DocumentView *>();
@@ -227,18 +248,6 @@ private slots:
             QCOMPARE(bar->count(), 2);
             QCOMPARE(bar->tabToolTip(1), QString("reading-sample.epub"));
             QVERIFY(QSettings().value("recentFiles").toStringList().contains(path));
-            bool pickerIncludesEpub = false;
-            QTimer::singleShot(0, [&] {
-                if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
-                    pickerIncludesEpub = dialog->nameFilters().join(" ").contains("*.epub");
-                    dialog->reject();
-                }
-            });
-            QTest::keyClicks(view, "o");
-            QVERIFY(pickerIncludesEpub);
-            window.activateWindow();
-            QApplication::processEvents();
-
             const auto glyphs = document.textGlyphs(0);
             auto *canvas = view->pageCanvas(0);
             const auto pixel = [canvas, &glyphs](int index) {
@@ -251,18 +260,18 @@ private slots:
             QCOMPARE(QApplication::clipboard()->text(), QString("Chapter"));
             action(*reader, "Highlight")->trigger();
             action(*reader, "Navigate [Esc]")->trigger();
-            command(*reader, "theme burgundy");
-            command(*reader, "zoom 150");
-            command(*reader, "page 3");
+            perform(*reader, "T burgundy");
+            perform(*reader, "z 150");
+            perform(*reader, "gp 3");
             view->verticalScrollBar()->setValue(view->verticalScrollBar()->value() + 120);
             const auto pageSize = view->pageCanvas(2)->size();
             window.resize(1400, 950);
             QApplication::processEvents();
             QCOMPARE(view->pageCanvas(2)->size(), pageSize);
-            command(*reader, "b Reading");
+            perform(*reader, "b Reading");
             scroll = view->verticalScrollBar()->value();
-            command(*reader, "page 1");
-            command(*reader, "gb 1");
+            perform(*reader, "gp 1");
+            perform(*reader, "gb 1");
             QCOMPARE(view->currentPage(), 2);
             QCOMPARE(view->verticalScrollBar()->value(), scroll);
             AnnotationStore marks;
@@ -284,11 +293,11 @@ private slots:
             QCOMPARE(window.findChild<QTabBar *>("documentTabs")->currentIndex(), 1);
             QCOMPARE(reader->currentPage(), 2);
             QCOMPARE(view->verticalScrollBar()->value(), scroll);
-            QCOMPARE(reader->findChild<QComboBox *>("readingTheme")->currentIndex(), 3);
-            command(*reader, "page 1");
-            command(*reader, "gb 1");
+            QCOMPARE(reader->readingTheme(), 3);
+            perform(*reader, "gp 1");
+            perform(*reader, "gb 1");
             QCOMPARE(reader->currentPage(), 2);
-            command(*reader, "page 1");
+            perform(*reader, "gp 1");
             QTest::keyClicks(view, "/");
             auto *find = reader->findChild<QLineEdit *>("findInput");
             QTest::keyClicks(find, "quartz");
@@ -296,7 +305,7 @@ private slots:
             QTRY_VERIFY(reader->findChild<QLabel *>("findStatus")->text().contains("of 75"));
             QTest::keyClicks(view, "n");
             QTest::keyClick(view, Qt::Key_Escape);
-            command(*reader, "chapter 2");
+            perform(*reader, "gc 2");
             QCOMPARE(reader->currentPage(), document.chapters()[1].page);
             QVERIFY(window.close());
         }
@@ -363,7 +372,7 @@ private slots:
         activate(window);
         QVERIFY(window.openDocument(path));
         bool sawList = false;
-        command(window, "links", [&] {
+        perform(window, "gl", [&] {
             auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             if (!dialog) return;
             auto *list = dialog->findChild<QListWidget *>("linksList");
@@ -378,7 +387,7 @@ private slots:
         QApplication::processEvents();
         QTest::keyClicks(window.findChild<DocumentView *>(), "''");
         QCOMPARE(window.currentPage(), 0);
-        command(window, "links", [&] {
+        perform(window, "gl", [&] {
             if (auto *dialog = QApplication::activeModalWidget()) QTest::keyClick(dialog, Qt::Key_Escape);
         });
         QCOMPARE(window.currentPage(), 0);
@@ -538,13 +547,13 @@ private slots:
         QCOMPARE(window.currentPage(), 2);
         QTest::keyClicks(scroll, "gg");
         QCOMPARE(window.currentPage(), 0);
-        QTest::keyClicks(scroll, ":");
-        auto *command = window.findChild<QLineEdit *>("pageCommand");
+        QTest::keyClicks(scroll, "gp");
+        auto *command = window.findChild<QLineEdit *>("actionInput");
         QVERIFY(command->isVisible());
-        QTest::keyClicks(command, "#2");
+        QTest::keyClicks(command, "2");
         QTest::keyClick(command, Qt::Key_Return);
         QCOMPARE(window.currentPage(), 1);
-        QTest::keyClicks(scroll, ":");
+        QTest::keyClicks(scroll, "gp");
         QTest::keyClicks(command, "999");
         QTest::keyClick(command, Qt::Key_Return);
         QCOMPARE(window.currentPage(), 1);
@@ -628,9 +637,9 @@ private slots:
         QApplication::processEvents();
         auto *dock = window.findChild<QDockWidget *>("outlineDock");
         QVERIFY(dock->isVisible());
-        command(window, "outline");
+        perform(window, "outline");
         QVERIFY(dock->isHidden());
-        command(window, "outline");
+        perform(window, "outline");
         QVERIFY(dock->isVisible());
         QVERIFY(dock->toggleViewAction()->isEnabled());
         auto *scroll = window.findChild<DocumentView *>();
@@ -667,7 +676,7 @@ private slots:
         scroll->verticalScrollBar()->setValue(scroll->pageCanvas(2)->y());
         QCOMPARE(window.currentPage(), 2);
         QCOMPARE(tree->currentItem(), section);
-        command(window, "4");
+        perform(window, "gp 4");
         QCOMPARE(tree->currentItem(), tree->topLevelItem(1));
         QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier,
             tree->visualItemRect(section).center());
@@ -716,7 +725,7 @@ private slots:
         QTest::keyClick(view, Qt::Key_K, Qt::ShiftModifier);
         QCOMPARE(view->verticalScrollBar()->value(), firstTop);
     }
-    void fullPageKeysAndPageAliases() {
+    void fullPageKeysAndPageInput() {
         ReaderWindow window;
         activate(window);
         QVERIFY(window.openDocument(pdf_));
@@ -740,64 +749,63 @@ private slots:
         QCOMPARE(window.currentPage(), 0);
         QTest::keyClick(scroll, Qt::Key_K, Qt::ShiftModifier);
         QCOMPARE(window.currentPage(), 0);
-        QTest::keyClicks(scroll, ":");
-        auto *editing = window.findChild<QLineEdit *>("pageCommand");
+        QTest::keyClicks(scroll, "gp");
+        auto *editing = window.findChild<QLineEdit *>("actionInput");
         QTest::keyClick(editing, Qt::Key_Space);
-        QCOMPARE(editing->text(), QString(": "));
+        QCOMPARE(editing->text(), QString(" "));
         QTest::keyClick(editing, Qt::Key_Escape);
-        for (const auto &alias : {"p 2", "page 2", "p #2", "page #2", "#2", "2"}) {
-            command(window, "1");
-            command(window, alias);
+        for (const auto &alias : {"gp 2"}) {
+            perform(window, "gp 1");
+            perform(window, alias);
             QCOMPARE(window.currentPage(), 1);
         }
-        command(window, "page 999");
+        perform(window, "gp 999");
         QCOMPARE(window.currentPage(), 1);
-        auto *input = window.findChild<QLineEdit *>("pageCommand");
+        auto *input = window.findChild<QLineEdit *>("actionInput");
         QVERIFY(input->isVisible());
         QTest::keyClick(input, Qt::Key_Escape);
-        command(window, "p");
+        perform(window, "gp ");
         QVERIFY(input->isVisible());
         QCOMPARE(window.currentPage(), 1);
     }
-    void commandErrorsDistinguishUnknownCommandsAndPageNumbers() {
+    void inlineValidationAndPrefixContexts() {
         ReaderWindow window;
         activate(window);
         QVERIFY(window.openDocument(pdf_));
-        const auto errorShown = [&window](const QString &text) {
-            for (auto *label : window.findChildren<QLabel *>())
-                if (label->text().startsWith(text)) return true;
-            return false;
-        };
-        command(window, "zoon 150");
-        QVERIFY(errorShown("Unknown command 'zoon'"));
-        auto *input = window.findChild<QLineEdit *>("pageCommand");
-        QVERIFY(input->hasFocus());
-        QCOMPARE(input->selectedText(), QString(":zoon 150"));
-        for (const auto &invalid : {"999", "9999999999999999999999999999", "#abc", "page abc", "p"}) {
-            command(window, invalid);
-            QVERIFY(errorShown("Invalid page."));
-            QVERIFY(input->isVisible());
-            QCOMPARE(window.currentPage(), 0);
-        }
-        command(window, "");
-        QVERIFY(errorShown("Enter a command or page number."));
-        command(window, "2");
-        QCOMPARE(window.currentPage(), 1);
+        auto *view = window.findChild<DocumentView *>();
+        auto *input = window.findChild<QLineEdit *>("actionInput");
+        QTest::keyClicks(view, ":");
         QVERIFY(!input->isVisible());
-        ReaderWindow empty;
-        activate(empty);
-        command(empty, "zoon 150");
-        bool unknown = false;
-        for (auto *label : empty.findChildren<QLabel *>())
-            if (label->text().startsWith("Unknown command 'zoon'")) unknown = true;
-        QVERIFY(unknown);
-        command(empty, "page 2");
-        bool needsPdf = false;
-        for (auto *label : empty.findChildren<QLabel *>())
-            if (label->text() == "Open a document first.") needsPdf = true;
-        QVERIFY(needsPdf);
+        QTest::keyClicks(view, "g");
+        QVERIFY(window.statusBar()->currentMessage().contains("p page"));
+        QTest::qWait(850);
+        QTest::keyClicks(view, "p");
+        QVERIFY(input->hasFocus());
+        QTest::keyClicks(input, "invalid");
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(window.statusBar()->currentMessage().contains("page number"));
+        QCOMPARE(input->selectedText(), QString("invalid"));
+        QTest::keyClick(input, Qt::Key_Escape);
+        QVERIFY(view->hasFocus());
+        QTest::keyClicks(view, "gq");
+        QVERIFY(window.isVisible());
+        QTest::keyClicks(view, "f");
+        QTest::keyClick(view, Qt::Key_Escape);
+        QVERIFY(window.statusBar()->currentMessage().isEmpty());
+        perform(window, "gp 2");
+        QCOMPARE(window.currentPage(), 1);
+        QTest::keyClicks(view, "o");
+        QVERIFY(!QApplication::activeModalWidget());
+        QTest::keyClicks(input, "xq:");
+        QCOMPARE(input->text(), QString("xq:"));
+        QTest::keyClick(input, Qt::Key_Return);
+        QVERIFY(input->hasFocus());
+        QVERIFY(window.statusBar()->currentMessage().contains("Could not open"));
+        QCOMPARE(window.currentPage(), 1);
+        QTest::keyClick(input, Qt::Key_Escape);
+        QVERIFY(window.isVisible());
     }
-    void chapterNavigationAndCommands() {
+    void chapterNavigationAndOutlineFocus() {
         const QString path = directory_.filePath("chapters.pdf");
         const QList<QByteArray> objects = {
             "<< /Type /Catalog /Pages 2 0 R /Outlines 8 0 R >>",
@@ -839,112 +847,47 @@ private slots:
             QTest::keyClick(scroll, Qt::Key_H, Qt::ShiftModifier);
             QCOMPARE(window.currentPage(), expected);
         }
-        command(window, "page 4");
+        perform(window, "gp 4");
         QTest::keyClick(scroll, Qt::Key_H, Qt::ShiftModifier);
         QCOMPARE(window.currentPage(), 2); // From inside a chapter, return to its start.
-        command(window, "c 3");
+        perform(window, "gc 3");
         QCOMPARE(window.currentPage(), 4);
-        command(window, "chapter 2");
+        perform(window, "gc 2");
         QCOMPARE(window.currentPage(), 2);
-        command(window, "c next");
+        perform(window, "L");
         QCOMPARE(window.currentPage(), 4);
-        command(window, "chapter prev");
+        perform(window, "H");
         QCOMPARE(window.currentPage(), 2);
-        command(window, "c 0");
+        perform(window, "gc 0");
         QCOMPARE(window.currentPage(), 2);
-        auto *input = window.findChild<QLineEdit *>("pageCommand");
+        auto *input = window.findChild<QLineEdit *>("actionInput");
         QVERIFY(input->isVisible());
         QTest::keyClick(input, Qt::Key_Escape);
-        for (const auto &alias : {"c", "chapter"}) {
-            QCOMPARE(window.currentPage(), 2);
-            bool sawDialog = false;
-            int rowCount = -1;
-            int selectedRow = -1;
-            bool entered = false;
-            bool buttonless = false;
-            command(window, alias, [&] {
-                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                if (!dialog) return;
-                auto *list = dialog->findChild<QListWidget *>("chapterList");
-                if (!list) { dialog->reject(); return; }
-                sawDialog = true;
-                buttonless = dialog->findChildren<QAbstractButton *>().isEmpty();
-                rowCount = list->count();
-                selectedRow = list->currentRow();
-                QTest::keyClicks(list, "jk");
-                if (list->currentRow() != 1) { dialog->reject(); return; }
-                QTest::keyClicks(list, "k");
-                if (list->currentRow() != 0) { dialog->reject(); return; }
-                QTest::keyClick(list, Qt::Key_Return);
-                entered = !dialog->isVisible();
-                if (!entered) dialog->reject();
-            });
-            QVERIFY(sawDialog);
-            QVERIFY(buttonless);
-            QCOMPARE(rowCount, 4);
-            QCOMPARE(selectedRow, 1);
-            QVERIFY(entered);
-            QCOMPARE(window.currentPage(), 0);
-            command(window, "c 2");
-        }
-        command(window, "c", [] {
-            if (auto *dialog = QApplication::activeModalWidget()) {
-                QTest::keyClick(dialog, Qt::Key_J, Qt::ShiftModifier);
-                QTest::keyClick(dialog, Qt::Key_Escape);
-            }
-        });
-        QCOMPARE(window.currentPage(), 2); // Cancelling the list does not navigate.
-        command(window, "chapter", [] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!dialog) return;
-            auto *list = dialog->findChild<QListWidget *>("chapterList");
-            auto *index = dialog->findChild<QLineEdit *>("chapterIndex");
-            if (list && index) {
-                QTest::keyClicks(list, ":");
-                if (index->isVisible()) {
-                    QTest::keyClick(index, Qt::Key_Escape);
-                    QTest::keyClicks(list, "1");
-                }
-            }
-            if (dialog->isVisible()) dialog->reject();
-        });
-        QCOMPARE(window.currentPage(), 0);
-        bool closedWithX = false;
-        command(window, "chapter", [&] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!dialog) return;
-            auto *list = dialog->findChild<QListWidget *>("chapterList");
-            if (list) QTest::keyClicks(list, "jx");
-            closedWithX = !dialog->isVisible();
-            if (dialog->isVisible()) dialog->reject();
-        });
-        QVERIFY(closedWithX);
-        QCOMPARE(window.currentPage(), 0);
-        QVERIFY(window.openDocument(pdf_)); // A different PDF must not reuse the old chapters.
-        QTest::keyClick(scroll, Qt::Key_L, Qt::ShiftModifier);
-        QCOMPARE(window.currentPage(), 0);
-        command(window, "c");
-        QVERIFY(input->isVisible());
-        QCOMPARE(window.currentPage(), 0);
-        QTest::keyClick(input, Qt::Key_Escape);
-        command(window, "chapter 1");
+        QTest::keyClicks(scroll, "fo");
+        auto *outline = window.findChild<QTreeWidget *>("documentOutline");
+        if (!outline) outline = window.findChild<QTreeWidget *>();
+        QVERIFY(outline->hasFocus());
+        QTest::keyClick(outline, Qt::Key_Escape);
+        QVERIFY(scroll->hasFocus());
+        QVERIFY(window.openDocument(pdf_));
+        perform(window, "gc 1");
         QVERIFY(input->isVisible());
         QCOMPARE(window.currentPage(), 0);
     }
-    void zoomCommandSetsExactPercentage() {
+    void zoomInputSetsExactPercentage() {
         ReaderWindow window;
         activate(window);
         QVERIFY(window.openDocument(pdf_));
         auto *view = window.findChild<DocumentView *>();
         const int width = view->pageCanvas(0)->width();
-        command(window, "zoom 175%");
+        perform(window, "z 175%");
         QVERIFY(std::abs(view->pageCanvas(0)->width() - width * 1.75) <= 2);
-        command(window, "z %125");
+        perform(window, "z %125");
         QVERIFY(std::abs(view->pageCanvas(0)->width() - width * 1.25) <= 2);
         const int unchanged = view->pageCanvas(0)->width();
-        command(window, "z 601");
+        perform(window, "z 601");
         QCOMPARE(view->pageCanvas(0)->width(), unchanged);
-        QVERIFY(window.findChild<QLineEdit *>("pageCommand")->isVisible());
+        QVERIFY(window.findChild<QLineEdit *>("actionInput")->isVisible());
     }
     void controlWheelZoomsPastThreeHundredPercent() {
         ReaderWindow window;
@@ -1016,7 +959,7 @@ private slots:
         const double resizedOffset = double(view->verticalScrollBar()->value() - second->y()) / second->height();
         QVERIFY(std::abs(offset - resizedOffset) < .003);
         // The annotation remains attached to page 2 after zoom, theme and scrolling.
-        command(window, "theme dark");
+        perform(window, "T dark");
         QSignalSpy erased(view, &DocumentView::annotationEraseRequested);
         action(window, "Eraser")->trigger();
         QTest::mouseClick(second, Qt::LeftButton, Qt::NoModifier,
@@ -1172,26 +1115,26 @@ private slots:
         QCOMPARE(marks.count(), 1);
         QTest::keyClick(view, Qt::Key_Escape);
         QVERIFY(action(window, "Navigate [Esc]")->isChecked());
-        auto *themes = window.findChild<QComboBox *>("readingTheme");
+        QVERIFY(!window.findChild<QComboBox *>("readingTheme"));
         const auto windowPalette = window.palette();
         const auto menuPalette = menu->palette();
         const auto viewportPalette = view->viewport()->palette();
         for (int expected : {1, 2, 3, 0}) {
             QTest::keyClicks(view, "t");
-            QCOMPARE(themes->currentIndex(), expected);
+            QCOMPARE(window.readingTheme(), expected);
         }
         QCOMPARE(window.palette(), windowPalette);
         QCOMPARE(menu->palette(), menuPalette);
         QCOMPARE(view->viewport()->palette(), viewportPalette);
-        command(window, "t burgundy");
-        QCOMPARE(themes->currentIndex(), 3);
-        command(window, "theme dark");
-        QCOMPARE(themes->currentIndex(), 1);
-        command(window, "t");
-        QCOMPARE(themes->currentIndex(), 2);
-        command(window, "theme unknown");
-        QCOMPARE(themes->currentIndex(), 2);
-        auto *input = window.findChild<QLineEdit *>("pageCommand");
+        perform(window, "T burgundy");
+        QCOMPARE(window.readingTheme(), 3);
+        perform(window, "T dark");
+        QCOMPARE(window.readingTheme(), 1);
+        perform(window, "t");
+        QCOMPARE(window.readingTheme(), 2);
+        perform(window, "T unknown");
+        QCOMPARE(window.readingTheme(), 2);
+        auto *input = window.findChild<QLineEdit *>("actionInput");
         QVERIFY(input->isVisible());
         QTest::keyClick(input, Qt::Key_Escape);
         QTest::keyClicks(view, "a");
@@ -1229,23 +1172,23 @@ private slots:
         QCOMPARE(window.palette().color(QPalette::Window), systemBackground);
         QVERIFY(window.openDocument(pdf_));
         auto *first = active();
-        command(*first, "theme dark");
+        perform(*first, "T dark");
         QCOMPARE(window.palette().color(QPalette::Window), QColor("#17191e"));
         QVERIFY(window.openDocument(second));
         auto *other = active();
         QVERIFY(bar->isVisible());
         QCOMPARE(bar->palette().color(QPalette::Button), systemButton);
-        command(*other, "theme burgundy");
+        perform(*other, "T burgundy");
         QCOMPARE(bar->palette().color(QPalette::Button), QColor("#21141d"));
-        command(*other, "tab 1");
+        perform(*other, "gt 1");
         QCOMPARE(bar->palette().color(QPalette::Button), QColor("#17191e"));
-        command(*first, "theme light");
+        perform(*first, "T light");
         QCOMPARE(window.palette().color(QPalette::Window), systemBackground);
         QCOMPARE(bar->palette().color(QPalette::Button), systemButton);
-        command(*first, "tab 2");
+        perform(*first, "gt 2");
         QCOMPARE(bar->palette().color(QPalette::Button), QColor("#21141d"));
-        command(*other, "tabclose 1");
-        command(*other, "tabclose");
+        perform(*other, "gx 1");
+        perform(*other, "x");
         QCOMPARE(window.palette().color(QPalette::Window), systemBackground);
     }
     void toolboxExposesBookmarkAndReadingActions() {
@@ -1272,7 +1215,7 @@ private slots:
             }
             return false;
         };
-        command(window, "2");
+        perform(window, "gp 2");
         QVERIFY(click("Add bookmark…"));
         auto *title = window.findChild<QLineEdit *>("bookmarkTitle");
         QVERIFY(title->isVisible());
@@ -1335,11 +1278,11 @@ private slots:
             activate(window);
             QVERIFY(window.openDocument(path));
             auto *view = window.findChild<DocumentView *>();
-            command(window, "2");
+            perform(window, "gp 2");
             view->verticalScrollBar()->setValue(view->verticalScrollBar()->value() + 33);
             scroll = view->verticalScrollBar()->value();
-            command(window, "bookmark reler este trecho");
-            command(window, "b");
+            perform(window, "b reler este trecho");
+            perform(window, "b");
             auto *dock = window.findChild<QDockWidget *>("bookmarksDock");
             QVERIFY(!dock->isVisible());
             QTest::keyClick(view, Qt::Key_Tab, Qt::ControlModifier);
@@ -1354,35 +1297,49 @@ private slots:
             auto *list = dock->findChild<QListWidget *>();
             QCOMPARE(list->count(), 2);
             QCOMPARE(list->item(1)->text(), QString("2: Page 2"));
-            command(window, "rbookmark 2", [] {
-                if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
-                    dialog->setTextValue("Important");
-                    dialog->accept();
-                }
-            });
-            command(window, "dbookmark 1");
+            perform(window, "fb");
+            list->setCurrentRow(1);
+            QTest::keyClicks(list, "r");
+            auto *title = window.findChild<QLineEdit *>("actionInput");
+            QVERIFY(title->hasFocus());
+            title->setText("Important");
+            QTest::keyClick(title, Qt::Key_Return);
+            QTest::keyClicks(list, "r");
+            title->setText("Discarded rename");
+            QTest::keyClick(title, Qt::Key_Escape);
+            QVERIFY(list->hasFocus());
+            QVERIFY(list->currentItem()->text().contains("Important"));
+            QTest::keyClicks(list, "g");
+            QTest::keyClick(list, Qt::Key_Escape);
+            QVERIFY(list->hasFocus());
+            QTest::keyClick(list, Qt::Key_Escape);
+            QVERIFY(view->hasFocus());
+            QTest::keyClicks(view, "fb");
+            QVERIFY(list->hasFocus());
+            list->setCurrentRow(0);
+            QTest::keyClicks(list, "d");
             QCOMPARE(list->count(), 1);
             QCOMPARE(list->item(0)->text(), QString("2: Important (Page 2)"));
         }
         ReaderWindow window;
         activate(window);
         QVERIFY(window.openDocument(path));
-        command(window, "gbookmark 2");
+        perform(window, "gb 2");
         QCOMPARE(window.currentPage(), 1);
         QCOMPARE(window.findChild<DocumentView *>()->verticalScrollBar()->value(), scroll);
-        command(window, "1");
+        perform(window, "gp 1");
         QTest::keyClick(window.findChild<DocumentView *>(), Qt::Key_2, Qt::ControlModifier);
         QCOMPARE(window.currentPage(), 1);
-        command(window, "db 2");
-        command(window, "b");
-        command(window, "gb");
+        deleteBookmark(window, 2);
+        perform(window, "b");
+        perform(window, "fb");
         auto *list = window.findChild<QListWidget *>("bookmarksList");
         QVERIFY(list->isVisible());
         QCOMPARE(list->count(), 1);
         QCOMPARE(list->item(0)->text(), QString("3: Page 2"));
-        command(window, "bookmarks");
+        perform(window, "bookmarks");
         QVERIFY(!list->isVisible());
-        command(window, "bookmarks");
+        perform(window, "bookmarks");
         QVERIFY(list->isVisible());
     }
     void restoreLastSessionWithViewSettings() {
@@ -1400,10 +1357,10 @@ private slots:
             QVERIFY(window.openDocument(second));
             auto *stack = window.findChild<QStackedWidget *>("documentReaders");
             auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
-            command(*reader, "theme burgundy");
-            command(*reader, "double");
-            command(*reader, "rotate");
-            command(*reader, "2");
+            perform(*reader, "T burgundy");
+            perform(*reader, "2");
+            perform(*reader, "r");
+            perform(*reader, "gp 2");
             auto *view = reader->findChild<DocumentView *>();
             QTest::keyClicks(view, "+");
             view->verticalScrollBar()->setValue(view->verticalScrollBar()->value() + 30);
@@ -1429,12 +1386,12 @@ private slots:
         auto *view = reader->findChild<DocumentView *>();
         QCOMPARE(view->rotation(), 1);
         QVERIFY(action(*reader, "Two-page view")->isChecked());
-        QCOMPARE(reader->findChild<QComboBox *>("readingTheme")->currentIndex(), 3);
+        QCOMPARE(reader->readingTheme(), 3);
         QVERIFY(view->pageCanvas(1)->width() > view->pageCanvas(1)->height());
         QCOMPARE(view->pageCanvas(1)->size(), savedPageSize);
         QCOMPARE(view->verticalScrollBar()->value(), savedScroll);
-        command(*reader, "3");
-        command(*reader, "restore");
+        perform(*reader, "gp 3");
+        perform(*reader, "gs");
         QCOMPARE(bar->count(), 2);
         QCOMPARE(reader->currentPage(), 2);
         QSettings().remove("lastSession");
@@ -1462,9 +1419,7 @@ private slots:
             window.show();
             window.activateWindow();
             QApplication::processEvents();
-            auto *input = window.findChild<QLineEdit *>("pageCommand");
-            input->setText(":restore");
-            QVERIFY(QMetaObject::invokeMethod(input, "returnPressed", Qt::DirectConnection));
+            QTest::keyClicks(&window, "gs");
             auto *stack = window.findChild<QStackedWidget *>("documentReaders");
             auto *bar = window.findChild<QTabBar *>("documentTabs");
             QCOMPARE(bar->count(), 2);
@@ -1477,7 +1432,7 @@ private slots:
             QVERIFY(!inactive->findChild<DocumentView *>()->isRendering());
             QCOMPARE(reader->currentPage(), 1);
             QCOMPARE(view->rotation(), 1);
-            QCOMPARE(reader->findChild<QComboBox *>("readingTheme")->currentIndex(), 3);
+            QCOMPARE(reader->readingTheme(), 3);
             QSignalSpy finished(view->findChild<PageRenderer *>(), &PageRenderer::finished);
             QVERIFY(view->isRendering());
             waitForRendering(view);
@@ -1495,9 +1450,7 @@ private slots:
             window.show();
             window.activateWindow();
             QApplication::processEvents();
-            auto *input = window.findChild<QLineEdit *>("pageCommand");
-            input->setText(":restore");
-            QVERIFY(QMetaObject::invokeMethod(input, "returnPressed", Qt::DirectConnection));
+            QTest::keyClicks(&window, "gs");
             auto *stack = window.findChild<QStackedWidget *>("documentReaders");
             auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
             QTest::keyClick(reader->findChild<DocumentView *>(), Qt::Key_1, Qt::AltModifier);
@@ -1507,7 +1460,7 @@ private slots:
             QCOMPARE(view->rotation(), 0);
             QCOMPARE(view->verticalScrollBar()->value(), 3600);
             QCOMPARE(view->horizontalScrollBar()->value(), 40);
-            QCOMPARE(reader->findChild<QComboBox *>("readingTheme")->currentIndex(), 1);
+            QCOMPARE(reader->readingTheme(), 1);
             QVERIFY(reader->findChild<QDockWidget *>("bookmarksDock")->isVisible());
             QSignalSpy finished(view->findChild<PageRenderer *>(), &PageRenderer::finished);
             waitForRendering(view);
@@ -1535,9 +1488,7 @@ private slots:
         window.show();
         window.activateWindow();
         QApplication::processEvents();
-        auto *input = window.findChild<QLineEdit *>("pageCommand");
-        input->setText(":restore");
-        QVERIFY(QMetaObject::invokeMethod(input, "returnPressed", Qt::DirectConnection));
+        QTest::keyClicks(&window, "gs");
         auto *bar = window.findChild<QTabBar *>("documentTabs");
         auto *stack = window.findChild<QStackedWidget *>("documentReaders");
         QCOMPARE(bar->count(), 1);
@@ -1564,22 +1515,22 @@ private slots:
         const auto start = position(view);
         QTest::keyClicks(view, "''");
         QCOMPARE(position(view), start);
-        command(*reader, "zoom 200");
+        perform(*reader, "z 200");
         view->horizontalScrollBar()->setValue(120);
         view->verticalScrollBar()->setValue(270);
         const auto origin = position(view);
-        command(*reader, "3");
+        perform(*reader, "gp 3");
         QTest::keyClicks(view, "j");
         const auto destination = position(view);
         QTest::keyClicks(view, "''");
         QCOMPARE(position(view), origin);
         QTest::keyClicks(view, "''");
         QCOMPARE(position(view), destination);
-        // Typing quotes into the command field must leave the PDF position alone.
-        QTest::keyClicks(view, ":");
-        auto *input = reader->findChild<QLineEdit *>("pageCommand");
+        // Typing quotes into a path field must leave the PDF position alone.
+        QTest::keyClicks(view, "o");
+        auto *input = reader->findChild<QLineEdit *>("actionInput");
         QTest::keyClicks(input, "''");
-        QCOMPARE(input->text(), QString(":''"));
+        QCOMPARE(input->text(), QString("''"));
         QCOMPARE(position(view), destination);
         QTest::keyClick(input, Qt::Key_Escape);
         QTest::keyClicks(view, "''");
@@ -1588,7 +1539,7 @@ private slots:
         auto *other = qobject_cast<ReaderWindow *>(stack->currentWidget());
         auto *otherView = other->findChild<DocumentView *>();
         const auto otherStart = position(otherView);
-        command(*other, "2");
+        perform(*other, "gp 2");
         const auto otherEnd = position(otherView);
         QTest::keyClicks(otherView, "''");
         QCOMPARE(position(otherView), otherStart);
@@ -1599,10 +1550,10 @@ private slots:
         QTest::keyClicks(otherView, "''");
         QCOMPARE(position(otherView), otherEnd);
         // Bookmarks on the same page still record the precise origin.
-        command(*other, "b Here");
+        perform(*other, "b Here");
         otherView->verticalScrollBar()->setValue(otherEnd.y() + 140);
         const auto withinPage = position(otherView);
-        command(*other, "gb 1");
+        perform(*other, "gb 1");
         QTest::keyClicks(otherView, "''");
         QCOMPARE(position(otherView), withinPage);
         // A search result participates in the same toggle.
@@ -1628,11 +1579,11 @@ private slots:
         auto *stack = window.findChild<QStackedWidget *>("documentReaders");
         auto *bar = window.findChild<QTabBar *>("documentTabs");
         auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
-        command(*reader, "theme burgundy");
-        command(*reader, "double");
-        command(*reader, "zoom 150");
-        command(*reader, "rotate");
-        command(*reader, "2");
+        perform(*reader, "T burgundy");
+        perform(*reader, "2");
+        perform(*reader, "z 150");
+        perform(*reader, "r");
+        perform(*reader, "gp 2");
         auto *view = reader->findChild<DocumentView *>();
         const QPoint position(view->horizontalScrollBar()->value(), view->verticalScrollBar()->value());
         QTest::keyClicks(view, "x");
@@ -1653,14 +1604,14 @@ private slots:
         view = reader->findChild<DocumentView *>();
         QCOMPARE(reader->currentPage(), 1);
         QCOMPARE(view->rotation(), 1);
-        QCOMPARE(reader->findChild<QComboBox *>("readingTheme")->currentIndex(), 3);
+        QCOMPARE(reader->readingTheme(), 3);
         QVERIFY(action(*reader, "Two-page view")->isChecked());
         QCOMPARE(view->horizontalScrollBar()->value(), position.x());
         QCOMPARE(view->verticalScrollBar()->value(), position.y());
         QTest::keyClick(view, Qt::Key_X, Qt::ShiftModifier);
         QCOMPARE(bar->count(), 2);
-        QTest::keyClicks(view, ":");
-        auto *input = reader->findChild<QLineEdit *>("pageCommand");
+        QTest::keyClicks(view, "o");
+        auto *input = reader->findChild<QLineEdit *>("actionInput");
         QTest::keyClicks(input, "X");
         QVERIFY(input->text().endsWith("X"));
         QCOMPARE(bar->count(), 2);
@@ -1680,14 +1631,14 @@ private slots:
         QVERIFY(window.openDocument(pdf_));
         auto *first = active();
         QVERIFY(bar->isHidden());
-        command(*first, "2");
-        command(*first, "theme sepia");
+        perform(*first, "gp 2");
+        perform(*first, "T sepia");
         auto *firstView = first->findChild<DocumentView *>();
         QTest::keyClicks(firstView, "+r");
         const QSize rotatedSize = firstView->pageCanvas(1)->size();
         const auto firstPalette = first->palette();
 
-        command(*first, QStringLiteral("open \"%1\"").arg(second));
+        perform(*first, QStringLiteral("o \"%1\"").arg(second));
         auto *secondReader = active();
         QVERIFY(secondReader != first);
         QCOMPARE(bar->count(), 2);
@@ -1709,17 +1660,17 @@ private slots:
         QVERIFY(bar->isHidden());
         QTest::keyClick(firstView, Qt::Key_Tab, Qt::ShiftModifier);
         QVERIFY(bar->isVisible());
-        command(*first, "tabs");
+        perform(*first, "tabs");
         QVERIFY(bar->isHidden());
-        command(*first, "tabs");
+        perform(*first, "tabs");
         QVERIFY(bar->isVisible());
 
         QVERIFY(window.openDocument(second));
         QCOMPARE(bar->count(), 3);
         QCOMPARE(active(), secondReader);
-        command(*secondReader, "tab 1");
+        perform(*secondReader, "gt 1");
         QCOMPARE(active(), first);
-        command(*first, "tabclose 2");
+        perform(*first, "gx 2");
         QCOMPARE(bar->count(), 2);
         QCOMPARE(active(), first);
         QCOMPARE(bar->tabText(1), QString("2: third-tab.pdf"));
@@ -1727,10 +1678,10 @@ private slots:
         QCOMPARE(bar->count(), 1);
         QCOMPARE(bar->tabToolTip(0), QFileInfo(third).fileName());
         QVERIFY(bar->isHidden());
-        command(*active(), "tabclose");
+        perform(*active(), "x");
         QCOMPARE(bar->count(), 0);
         QVERIFY(active()->findChild<QListWidget *>("welcomeRecentList")->isVisible());
-        command(*active(), "q");
+        perform(*active(), "q");
         QVERIFY(!window.isVisible());
     }
     void tabShortcutsAndUnsavedAnnotations() {
@@ -1793,13 +1744,13 @@ private slots:
         QVERIFY(first.openDocument(path));
         activate(second);
         QVERIFY(second.openDocument(path));
-        command(first, "b First");
+        perform(first, "b First");
         auto *list = second.findChild<QListWidget *>("bookmarksList");
         QTRY_COMPARE(list->count(), 1);
-        command(second, "b Second");
+        perform(second, "b Second");
         auto *other = first.findChild<QListWidget *>("bookmarksList");
         QTRY_COMPARE(other->count(), 2);
-        command(first, "db 1");
+        deleteBookmark(first, 1);
         QTRY_COMPARE(list->count(), 1);
         QVERIFY(list->item(0)->text().contains("Second"));
 
@@ -1811,8 +1762,9 @@ private slots:
         QVERIFY(external.load(path, doc.fingerprint(), 3, error));
         external.bookmarks.append({external.nextBookmarkId++, 0, {}, "External"});
         QVERIFY(external.save(path, doc.fingerprint(), error));
-        auto *input = first.findChild<QLineEdit *>("pageCommand");
-        input->setText(":b Local");
+        QTest::keyClicks(first.findChild<DocumentView *>(), "b");
+        auto *input = first.findChild<QLineEdit *>("bookmarkTitle");
+        input->setText("Local");
         QVERIFY(QMetaObject::invokeMethod(input, "returnPressed", Qt::DirectConnection));
         QTRY_COMPARE(list->count(), 3);
         QVERIFY(list->item(1)->text().contains("External"));
@@ -1831,7 +1783,7 @@ private slots:
         auto *view = reader->findChild<DocumentView *>();
         auto *input = reader->findChild<QLineEdit *>("findInput");
         auto *status = reader->findChild<QLabel *>("findStatus");
-        command(*reader, "2");
+        perform(*reader, "gp 2");
         const auto before = view->pageCanvas(1)->grab().toImage();
         QTest::keyClicks(view, "/");
         QVERIFY(input->hasFocus());
@@ -1841,8 +1793,8 @@ private slots:
         QTRY_VERIFY(status->text().startsWith("Match 2 of 3"));
         QCOMPARE(reader->currentPage(), 1);
         QVERIFY(view->pageCanvas(1)->grab().toImage() != before);
-        QTest::keyClicks(view, ":");
-        QTest::keyClick(reader->findChild<QLineEdit *>("pageCommand"), Qt::Key_Escape);
+        QTest::keyClicks(view, "o");
+        QTest::keyClick(reader->findChild<QLineEdit *>("actionInput"), Qt::Key_Escape);
         QVERIFY(status->isVisible());
         QTest::keyClicks(view, "nn");
         QCOMPARE(reader->currentPage(), 0);
@@ -1964,81 +1916,65 @@ private slots:
         activate(window);
         QVERIFY(window.openDocument(pdf_));
         auto *view = window.findChild<DocumentView *>();
-        auto *input = window.findChild<QLineEdit *>("pageCommand");
-        QTest::keyClicks(view, ":");
-        input->setText(QStringLiteral(":o \"%1/a fo").arg(directory_.path()));
+        auto *input = window.findChild<QLineEdit *>("actionInput");
+        QTest::keyClicks(view, "o");
+        input->setText(QStringLiteral("\"%1/a fo").arg(directory_.path()));
         QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QStringLiteral(":o \"%1/").arg(folder));
+        QCOMPARE(input->text(), QStringLiteral("\"%1/").arg(folder));
         QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QStringLiteral(":o \"%1\"").arg(first));
+        QCOMPARE(input->text(), QStringLiteral("\"%1\"").arg(first));
         QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QStringLiteral(":o \"%1\"").arg(second));
+        QCOMPARE(input->text(), QStringLiteral("\"%1\"").arg(second));
         QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QStringLiteral(":o \"%1\"").arg(first));
+        QCOMPARE(input->text(), QStringLiteral("\"%1\"").arg(first));
         QTest::keyClick(input, Qt::Key_Return);
         QVERIFY(window.windowTitle().startsWith("report one.pdf"));
 
-        QTest::keyClicks(view, ":");
+        QTest::keyClicks(view, "o");
         const auto relative = QDir::current().relativeFilePath(folder);
-        input->setText(QStringLiteral(":open %1").arg(relative));
+        input->setText(QStringLiteral("%1").arg(relative));
         QTest::keyClick(input, Qt::Key_Return);
-        QCOMPARE(input->text(), QStringLiteral(":open %1/").arg(relative));
+        QCOMPARE(input->text(), QStringLiteral("%1/").arg(relative));
         QTest::keyClicks(input, "report t");
         QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QStringLiteral(":open %1/report two.PDF").arg(relative));
+        QCOMPARE(input->text(), QStringLiteral("%1/report two.PDF").arg(relative));
         QTest::keyClick(input, Qt::Key_Return);
         QVERIFY(window.windowTitle().startsWith("report two.PDF"));
 
-        QTest::keyClicks(view, ":");
-        input->setText(":open ~");
+        QTest::keyClicks(view, "o");
+        input->setText("~");
         QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QString(":open ~/"));
+        QCOMPARE(input->text(), QString("~/"));
         QTest::keyClick(input, Qt::Key_Escape);
     }
-    void tabCompletesCommandsAndArguments() {
+    void directThemeSelectionCompletesAndRestoresFocus() {
         ReaderWindow window;
         activate(window);
         QVERIFY(window.openDocument(pdf_));
         auto *view = window.findChild<DocumentView *>();
-        auto *input = window.findChild<QLineEdit *>("pageCommand");
-        QTest::keyClicks(view, ":");
-        QTest::keyClicks(input, "g");
-        for (const auto &expected : {QString(":gbookmark"), QString(":gb"), QString(":gbookmark")}) {
-            QTest::keyClick(input, Qt::Key_Tab);
-            QCOMPARE(input->text(), expected);
-        }
-        QTest::keyClick(input, Qt::Key_Escape);
-        QTest::keyClicks(view, ":");
-        QTest::keyClicks(input, "r");
-        QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QString(":recents"));
+        auto *input = window.findChild<QLineEdit *>("actionInput");
+        QTest::keyClicks(view, "T");
         QVERIFY(input->hasFocus());
+        input->clear();
+        for (const auto &name : {"light", "dark", "sepia", "burgundy", "light"}) {
+            QTest::keyClick(input, Qt::Key_Tab);
+            QCOMPARE(input->text(), QString(name));
+        }
+        input->setText("bur");
         QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QString(":restore"));
-        QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QString(":rotate"));
-        QTest::keyClicks(input, " l");
-        QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QString(":rotate left"));
-        QTest::keyClick(input, Qt::Key_Escape);
-        QVERIFY(!input->isVisible());
-
-        QTest::keyClicks(view, ":");
-        QTest::keyClicks(input, "pag");
-        QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QString(":page"));
-        QTest::keyClicks(input, " 2");
-        QTest::keyClick(input, Qt::Key_Tab);
-        QCOMPARE(input->text(), QString(":page 2"));
+        QCOMPARE(input->text(), QString("burgundy"));
         QTest::keyClick(input, Qt::Key_Return);
-        QCOMPARE(window.currentPage(), 1);
+        QCOMPARE(window.readingTheme(), 3);
+        QVERIFY(view->hasFocus());
+        QTest::keyClicks(view, "t");
+        QCOMPARE(window.readingTheme(), 0);
     }
     void rotateDocumentViewAndAnnotations() {
         ReaderWindow window;
         activate(window);
         QVERIFY(window.openDocument(pdf_));
         auto *view = window.findChild<DocumentView *>();
-        command(window, "2");
+        perform(window, "gp 2");
         auto *page = view->pageCanvas(1);
         const QSize original = page->size();
         QTest::keyClicks(view, "r");
@@ -2046,11 +1982,11 @@ private slots:
         QCOMPARE(window.currentPage(), 1);
         QTest::keyClick(view, Qt::Key_R, Qt::ShiftModifier);
         QCOMPARE(page->size(), original);
-        command(window, "rotate right");
+        perform(window, "r");
         QCOMPARE(page->size(), original.transposed());
-        command(window, "rotate left");
+        perform(window, "R");
         QCOMPARE(page->size(), original);
-        command(window, "rotate");
+        perform(window, "r");
         QCOMPARE(page->size(), original.transposed());
         QVERIFY(window.openDocument(pdf_));
         QCOMPARE(view->pageCanvas(1)->size(), original);
@@ -2100,7 +2036,7 @@ private slots:
         auto *toggle = action(window, "Two-page view");
         QVERIFY(toggle);
         QVERIFY(!toggle->isChecked());
-        command(window, "3");
+        perform(window, "gp 3");
         QCOMPARE(window.currentPage(), 2);
         QTest::keyClicks(view, "2");
         QVERIFY(toggle->isChecked());
@@ -2117,12 +2053,12 @@ private slots:
         QCOMPARE(view->pageCanvas(3)->y(), view->pageCanvas(4)->y());
         QVERIFY(last->y() > view->pageCanvas(4)->y() + view->pageCanvas(4)->height());
         QVERIFY(view->viewport()->rect().intersects(QRect(right->mapTo(view->viewport(), QPoint{}), right->size())));
-        command(window, "2");
+        perform(window, "gp 2");
         QCOMPARE(window.currentPage(), 1);
-        command(window, "single");
+        perform(window, "1");
         QVERIFY(!toggle->isChecked());
         QVERIFY(left->y() < right->y());
-        command(window, "double");
+        perform(window, "2");
         QVERIFY(toggle->isChecked());
         QTest::keyClicks(view, "1");
         QVERIFY(!toggle->isChecked());
@@ -2165,13 +2101,13 @@ private slots:
 
         QSettings().setValue("recentFiles", paths);
         bool enteredIndex = false;
-        command(window, "recents", [&] {
+        perform(window, "gr", [&] {
             auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             if (!dialog) return;
             auto *list = dialog->findChild<QListWidget *>("recentFilesList");
             auto *index = dialog->findChild<QLineEdit *>("recentFileIndex");
             if (list && index) {
-                QTest::keyClicks(dialog, "jjk:");
+                QTest::keyClicks(dialog, "jjkg");
                 QApplication::processEvents();
                 enteredIndex = list->currentRow() == 1 && index->isVisible() && index->hasFocus();
                 if (enteredIndex) {
@@ -2183,7 +2119,7 @@ private slots:
         });
         QVERIFY(enteredIndex);
         QVERIFY(window.windowTitle().startsWith("recent-15.pdf"));
-        command(window, "2");
+        perform(window, "gp 2");
         QCOMPARE(window.currentPage(), 1);
 
         QSettings().setValue("recentFiles", paths);
@@ -2195,14 +2131,17 @@ private slots:
         QSettings().setValue("recentFiles", paths);
         ReaderWindow startup;
         activate(startup);
-        QTest::keyClicks(startup.findChild<QListWidget *>("welcomeRecentList"), ":");
-        auto *input = startup.findChild<QLineEdit *>("pageCommand");
-        QVERIFY(input->hasFocus());
-        QTest::keyClicks(input, "12");
-        QTest::keyClick(input, Qt::Key_Return);
+        perform(startup, "gr", [&] {
+            auto *dialog = QApplication::activeModalWidget();
+            if (!dialog) return;
+            QTest::keyClicks(dialog->findChild<QListWidget *>(), "g");
+            auto *input = dialog->findChild<QLineEdit *>();
+            QTest::keyClicks(input, "12");
+            QTest::keyClick(input, Qt::Key_Return);
+        });
         QVERIFY(startup.windowTitle().startsWith("recent-12.pdf"));
     }
-    void recentFilesFromWelcomeCommandAndToolbox() {
+    void recentFilesFromWelcomeAndToolbox() {
         QSettings().clear();
         const auto other = directory_.filePath("another.pdf");
         const auto missing = directory_.filePath("moved.pdf");
@@ -2238,7 +2177,7 @@ private slots:
         QVERIFY(window.windowTitle().startsWith("sample.pdf"));
 
         bool sawUnavailable = false;
-        command(window, "recents", [&] {
+        perform(window, "gr", [&] {
             auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             if (!dialog) return;
             auto *list = dialog->findChild<QListWidget *>("recentFilesList");
@@ -2283,90 +2222,25 @@ private slots:
             QVERIFY(!menu->isVisible());
         }
     }
-    void openPickerNavigatesWithVimKeys() {
-        const auto root = directory_.filePath("picker-root");
-        const auto folder = QDir(root).filePath("child");
-        QVERIFY(QDir().mkpath(folder));
-        QVERIFY(QFile::copy(pdf_, QDir(folder).filePath("a.pdf")));
-        QVERIFY(QFile::copy(pdf_, QDir(folder).filePath("b.pdf")));
-        ReaderWindow window;
-        activate(window);
-        QVERIFY(window.openDocument(pdf_));
-        auto *view = window.findChild<DocumentView *>();
-        bool usedPicker = false;
-        QTimer::singleShot(0, [&] {
-            auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
-            if (!picker) return;
-            auto *list = picker->findChild<QAbstractItemView *>(
-                picker->viewMode() == QFileDialog::List ? "listView" : "treeView");
-            auto *buttons = picker->findChild<QDialogButtonBox *>();
-            if (!list || !buttons || buttons->isVisible()) { picker->reject(); return; }
-            const auto selectFirst = [list](int minimum) {
-                for (int retry = 0; retry < 100; ++retry) {
-                    const auto rootIndex = list->rootIndex();
-                    if (list->model()->rowCount(rootIndex) >= minimum) {
-                        list->setCurrentIndex(list->model()->index(0, 0, rootIndex));
-                        list->setFocus();
-                        return true;
-                    }
-                    QTest::qWait(10);
-                }
-                return false;
-            };
-            picker->setDirectory(root);
-            if (!selectFirst(1)) { picker->reject(); return; }
-            QTest::keyClicks(list, "l");
-            if (picker->directory().absolutePath() != folder) { picker->reject(); return; }
-            QTest::keyClicks(list, "h");
-            if (picker->directory().absolutePath() != root || !selectFirst(1)) { picker->reject(); return; }
-            QTest::keyClicks(list, "l");
-            if (!selectFirst(2)) { picker->reject(); return; }
-            QTest::keyClicks(list, "jkj");
-            usedPicker = list->currentIndex().data().toString() == "b.pdf";
-            QTest::keyClick(list, Qt::Key_Return);
-            if (picker->isVisible()) picker->reject();
-        });
-        QTest::keyClicks(view, "o");
-        QVERIFY(usedPicker);
-        QVERIFY(window.windowTitle().startsWith("b.pdf"));
-    }
-    void openHelpAndQuitCommands() {
-        const QString path = directory_.filePath("with  spaces.pdf");
+    void inlineOpenHelpAndQuit() {
+        const auto path = directory_.filePath("with  spaces.pdf");
         QVERIFY(QFile::copy(pdf_, path));
         ReaderWindow window;
         activate(window);
-        QVERIFY(window.openDocument(pdf_));
-        for (const auto &alias : {"o", "open"}) {
-            command(window, QString(alias) + " \"" + path + "\"");
-            QVERIFY(window.windowTitle().startsWith("with  spaces.pdf"));
-            command(window, "page 2");
-            bool sawPicker = false;
-            command(window, alias, [&] {
-                auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
-                sawPicker = dialog != nullptr;
-                if (auto *active = qobject_cast<QDialog *>(QApplication::activeModalWidget())) active->reject();
-            });
-            QVERIFY(sawPicker);
-            QCOMPARE(window.currentPage(), 1);
-        }
-        for (const auto &alias : {"h", "help"}) {
-            bool sawHelp = false;
-            command(window, alias, [&] {
-                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                auto *guide = dialog ? dialog->findChild<QTextBrowser *>() : nullptr;
-                const auto text = guide ? guide->toPlainText() : QString{};
-                sawHelp = text.contains(":open") && text.contains(":recents") &&
-                    text.contains(":15") && text.contains("Tab") && text.contains(":rotate left") &&
-                    text.contains(":rbookmark 3") && text.contains("Highlight to mark the selection");
-                if (auto *active = qobject_cast<QDialog *>(QApplication::activeModalWidget())) active->accept();
-            });
-            QVERIFY(sawHelp);
-        }
-        for (const auto &alias : {"q", "quit"}) {
-            activate(window);
-            command(window, alias);
-            QVERIFY(!window.isVisible());
-        }
+        perform(window, "o " + path);
+        QVERIFY(window.windowTitle().startsWith("with  spaces.pdf"));
+        QVERIFY(!QApplication::activeModalWidget());
+        perform(window, "?", [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto *guide = dialog->findChild<QTextBrowser *>();
+            const auto text = guide->toPlainText();
+            dialog->accept();
+            QVERIFY(text.contains("gp"));
+            QVERIFY(text.contains("Highlight"));
+        });
+        perform(window, "q");
+        QVERIFY(!window.isVisible());
     }
     void quitRespectsUnsavedAnnotations() {
         const QString path = directory_.filePath("unsaved.pdf");
@@ -2380,7 +2254,7 @@ private slots:
         action(window, "Highlight")->trigger();
         drag(*window.findChild<DocumentView *>()->pageCanvas(0), {50, 70}, {200, 140});
         bool askedToDiscard = false;
-        command(window, "q", [&] {
+        perform(window, "q", [&] {
             auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
             askedToDiscard = dialog && dialog->button(QMessageBox::Cancel);
             if (askedToDiscard) QTest::mouseClick(dialog->button(QMessageBox::Cancel), Qt::LeftButton);
@@ -2388,14 +2262,14 @@ private slots:
         });
         QVERIFY(askedToDiscard);
         QVERIFY(window.isVisible());
-        command(window, "quit", [&] {
+        perform(window, "q", [&] {
             if (auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
                 QTest::mouseClick(dialog->button(QMessageBox::Discard), Qt::LeftButton);
         });
         QVERIFY(!window.isVisible());
         QCOMPARE(contents(path), original);
     }
-    void writeAliasesAndSaveBeforeQuit() {
+    void explicitSaveAndSaveBeforeQuit() {
         const QString path = directory_.filePath("write-commands.pdf");
         QVERIFY(QFile::copy(pdf_, path));
         const auto original = contents(path);
@@ -2405,38 +2279,35 @@ private slots:
         QVERIFY(QDir().mkdir(path + ".lucubra.json"));
         action(window, "Highlight")->trigger();
         drag(*window.findChild<DocumentView *>()->pageCanvas(0), {50, 70}, {200, 140});
-        command(window, "wq");
+        perform(window, "ZZ");
         QVERIFY(window.isVisible());
-        QVERIFY(window.findChild<QLineEdit *>("pageCommand")->isVisible());
         QVERIFY(window.statusBar()->currentMessage().contains("Could not save"));
         QVERIFY(QDir().rmdir(path + ".lucubra.json"));
         Document document;
         QString error;
         QVERIFY(document.open(path, error));
         AnnotationStore saved;
-        for (const auto &alias : {"s", "save", "w", "write"}) {
-            command(window, alias);
+        for (const auto &alias : {"save"}) {
+            perform(window, alias);
             QVERIFY(saved.load(path, document.fingerprint(), 3, error));
             QCOMPARE(saved.items.size(), 1);
             QCOMPARE(saved.items[0].kind, Annotation::Kind::Highlight);
             QVERIFY(window.isVisible());
-            QVERIFY(!window.findChild<QLineEdit *>("pageCommand")->isVisible());
+            QVERIFY(!window.findChild<QLineEdit *>("actionInput")->isVisible());
             QVERIFY(QFile::remove(path + ".lucubra.json"));
         }
         // Explicit save writes even when autosave has already cleared the dirty flag.
-        command(window, "write");
+        perform(window, "save");
         QVERIFY(QFile::exists(path + ".lucubra.json"));
-        command(window, "w " + path);
-        QVERIFY(window.findChild<QLineEdit *>("pageCommand")->isVisible());
         QCOMPARE(contents(path), original);
-        command(window, "wq");
+        perform(window, "ZZ");
         QVERIFY(!window.isVisible());
         QVERIFY(saved.load(path, document.fingerprint(), 3, error));
         QCOMPARE(saved.items.size(), 1);
         QCOMPARE(contents(path), original);
         ReaderWindow empty;
         activate(empty);
-        command(empty, "wq");
+        perform(empty, "ZZ");
         QVERIFY(empty.isVisible());
         QVERIFY(empty.statusBar()->currentMessage().contains("Open a document"));
     }

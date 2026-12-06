@@ -39,11 +39,10 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
     createActions();
     createAnnotationTools();
     if (showWelcome) createWelcomePage();
-    command_ = new QLineEdit(this);
-    command_->setObjectName("pageCommand");
-    command_->setPlaceholderText(QStringLiteral(":page 123 · :chapter 3 · :c to list chapters · Esc to cancel"));
-    command_->hide();
-    statusBar()->addPermanentWidget(command_, 1);
+    entry_ = new QLineEdit(this);
+    entry_->setObjectName("actionInput");
+    entry_->hide();
+    statusBar()->addPermanentWidget(entry_, 1);
     search_ = new ReaderSearch(document_, view_, statusBar());
     bookmarkTitle_ = new QLineEdit(this);
     bookmarkTitle_->setObjectName("bookmarkTitle");
@@ -64,11 +63,11 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
         bookmarkTitle_->clear();
         focusReader();
     });
-    position_ = new QLabel(QStringLiteral("Open a document with o or :open · :help for help"), this);
+    position_ = new QLabel(QStringLiteral("Open a document with o · ? for help"), this);
     statusBar()->addPermanentWidget(position_);
-    connect(command_, &QLineEdit::returnPressed, this, &ReaderWindow::executeCommand);
-    connect(command_, &QLineEdit::textChanged, this, [this] { completionPrefixEnd_ = -1; });
-    connect(command_, &QLineEdit::cursorPositionChanged, this, [this] { completionPrefixEnd_ = -1; });
+    connect(entry_, &QLineEdit::returnPressed, this, &ReaderWindow::submitEntry);
+    connect(entry_, &QLineEdit::textChanged, this, [this] { completionPrefixEnd_ = -1; });
+    connect(entry_, &QLineEdit::cursorPositionChanged, this, [this] { completionPrefixEnd_ = -1; });
     connect(view_, &DocumentView::zoomRequested, this, [this](double steps) {
         setZoom(zoom_ + steps * DocumentView::ZoomStep);
     });
@@ -109,9 +108,9 @@ ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showW
     qApp->installEventFilter(this);
 }
 
-bool ReaderWindow::openDocument(const QString &path)
+bool ReaderWindow::openDocument(const QString &path, bool reportOpenError)
 {
-    return tabs_ ? tabs_->openDocument(path) : loadDocument(path);
+    return tabs_ ? tabs_->openDocument(path, reportOpenError) : loadDocument(path, reportOpenError);
 }
 
 bool ReaderWindow::loadDocument(const QString &path, bool reportOpenError)
@@ -201,7 +200,7 @@ void ReaderWindow::setZoom(double zoom)
 void ReaderWindow::updateStatus()
 {
     if (document_.pageCount() == 0) {
-        position_->setText(QStringLiteral("Open a document with o or :open · :help for help"));
+        position_->setText(QStringLiteral("Open a document with o · ? for help"));
         return;
     }
     QString status = QStringLiteral("Page %1 / %2 · %3%")
@@ -235,7 +234,7 @@ bool ReaderWindow::saveAnnotations(bool force)
         dirty_ = false;
         statusBar()->clearMessage();
     } else {
-        statusBar()->showMessage(QStringLiteral("Could not save annotations. ") + error + QStringLiteral(" — Press Ctrl+S or use :write to retry."));
+        statusBar()->showMessage(QStringLiteral("Could not save annotations. ") + error + QStringLiteral(" — Press Ctrl+S to retry."));
     }
     updateStatus();
     return saved;

@@ -1,7 +1,6 @@
 #include "reader_window.h"
 #include "reader_popups.h"
 #include "tabbed_reader_window.h"
-#include <QAbstractItemView>
 #include <QDir>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -29,19 +28,6 @@ QStringList recentFiles()
     return paths;
 }
 
-}
-
-void ReaderWindow::openFilePicker()
-{
-    annotationMenu_->hide();
-    DocumentPicker dialog(this, tabs_ != nullptr);
-    QTimer::singleShot(0, &dialog, [&dialog] {
-        if (auto *view = dialog.fileView()) view->setFocus();
-    });
-    if (dialog.exec() == QDialog::Accepted) {
-        for (const auto &path : dialog.selectedFiles()) openDocument(path);
-    }
-    if (!tabs_ || tabs_->isCurrent(this)) focusReader();
 }
 
 void ReaderWindow::populateRecentList(QListWidget *list, const QStringList &paths)

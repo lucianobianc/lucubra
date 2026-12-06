@@ -3,7 +3,7 @@
 #include "document.h"
 #include "document_view.h"
 #include "icons.h"
-#include <QElapsedTimer>
+#include <QPointer>
 #include <QMainWindow>
 #include <QMap>
 #include <QFileSystemWatcher>
@@ -26,7 +26,8 @@ class ReaderWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit ReaderWindow(QWidget *parent = nullptr);
-    bool openDocument(const QString &path);
+    bool openDocument(const QString &path, bool reportOpenError = true);
+    int readingTheme() const { return readingTheme_; }
     int currentPage() const { return page_; } // Zero-based internally; one-based in the UI.
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -44,7 +45,6 @@ private:
     void applyTheme(int index);
     QPalette themePalette() const;
     void updateToolIcons(QColor foreground);
-    void openFilePicker();
     void showRecentFiles();
     void populateRecentList(QListWidget *list, const QStringList &paths);
     void rememberRecentFile(const QString &path);
@@ -62,7 +62,6 @@ private:
     bool addBookmark(const QString &name);
     void promptBookmark();
     Bookmark *bookmarkById(int id);
-    bool executeBookmarkCommand(const QString &name, const QString &argument);
     void updateStatus();
     bool saveAnnotations(bool force = false);
     bool confirmUnsavedChanges();
@@ -70,14 +69,20 @@ private:
     void undo();
     void addAnnotation(const Annotation &mark);
     void eraseAnnotation(int index);
-    void executeCommand();
-    void completeCommand();
+    enum class Entry { None, Open, Zoom, Page, Bookmark, Tab, CloseTab, Chapter, RenameBookmark, Theme };
+    void beginEntry(Entry purpose, int bookmarkId = 0);
+    void finishEntry();
+    void submitEntry();
+    void completeEntry();
+    void beginFind();
+    void startPrefix(QChar prefix);
+    bool handlePrefix(const QString &text);
+    void clearPrefix();
     void completeOpenPath(const QString &text, qsizetype start);
-    void showChapterList();
     void showLinks();
     bool moveChapter(bool forward);
     bool moveSection(bool forward);
-    void commandError(const QString &message);
+    void entryError(const QString &message);
     Document document_;
     TabbedReaderWindow *tabs_ = nullptr;
     AnnotationStore annotations_;
@@ -95,14 +100,16 @@ private:
     QTreeWidgetItem *activeOutlineItem_ = nullptr;
     QMap<QPair<int, double>, QPair<int, QTreeWidgetItem *>> outlineByPage_;
     QMenu *annotationMenu_;
-    QComboBox *themeSelector_;
     QComboBox *strokeSelector_;
     QVector<QAction *> annotationActions_;
     QVector<QPair<QAction *, ReaderIcon>> iconActions_;
     QColor toolIconForeground_;
     QColor annotationColor_ = QColor("#e5b93f");
     int readingTheme_ = 0;
-    QLineEdit *command_;
+    QLineEdit *entry_;
+    Entry entryPurpose_ = Entry::None;
+    int entryBookmarkId_ = 0;
+    QPointer<QWidget> entryReturnFocus_;
     QLineEdit *bookmarkTitle_;
     qsizetype completionPrefixEnd_ = -1;
     QLabel *position_;
@@ -115,7 +122,7 @@ private:
     double zoom_ = 1.0;
     bool annotationsWritable_ = true;
     bool dirty_ = false;
-    QElapsedTimer pendingG_;
+    QChar pendingPrefix_;
     bool pendingQuote_ = false;
     struct AnnotationEdit {
         Annotation mark;
