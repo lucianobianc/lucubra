@@ -1,0 +1,225 @@
+.TH LUCUBRA 1 "2026-12-06" "Lucubra @PROJECT_VERSION@" "User Commands"
+.SH NAME
+lucubra \- keyboard-driven PDF and EPUB reader
+.SH SYNOPSIS
+.B lucubra
+[\fIoptions\fR] [\fIdocument\fR ...]
+.SH DESCRIPTION
+.B Lucubra
+reads PDF and EPUB documents with keys inspired by Vi and Vimium.
+Each document opens in its own tab.
+It offers text search, link hints, reading themes, bookmarks and annotations.
+.PP
+Keys such as
+.B gg
+are pressed one after another; the bottom bar shows the keys that may follow.
+A number typed before a command is a count:
+.B 5j
+scrolls five steps,
+.B 42G
+goes to page 42 and
+.B 3gt
+to tab 3.
+.B Esc
+or
+.B Ctrl+[
+cancels the innermost interaction.
+Press
+.B ?\&
+in the application for the same key list.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show the command-line options and exit.
+.TP
+.BR \-v ", " \-\-version
+Show the version and exit.
+.SH KEYS
+.SS Moving
+.TP
+.BR j ", " k ", " h ", " l
+Scroll down, up, left or right.
+A step covers the same part of the page at every zoom.
+.TP
+.BR d ", " u
+Scroll down or up half a screen.
+.TP
+.BR Space ", " Shift+Space
+Next or previous page.
+In two-page view, the next or previous pair of pages.
+.TP
+.BR gg ", " G
+First page or end of the document.
+With a count, go to that page.
+.TP
+.BR J ", " K
+Next or previous outline section.
+.TP
+.BR L ", " H
+Next or previous chapter.
+.TP
+.B \(aq\(aq
+Return to the position before the last jump.
+.SS Links, marks and search
+.TP
+.B f
+Show link hints: letters over each link in view.
+Type the letters to follow the link;
+.B Backspace
+takes back a letter and
+.B Esc
+hides the hints.
+.TP
+\fBm\fR \fIletter\fR
+Mark the current position with a letter from a to z.
+Marks stay with the tab, including in saved sessions and reopened tabs.
+.TP
+\fB\(aq\fR \fIletter\fR
+Return to the position marked with that letter.
+.TP
+.B /
+Find text.
+.TP
+.BR n ", " N
+Next or previous match.
+.SS Panels
+.TP
+.B Tab
+Show the outline with focus, or hide it when it has focus.
+.TP
+.B B
+Show the bookmarks with focus, or hide them when they have focus.
+.PP
+In a focused panel,
+.B j
+and
+.B k
+move,
+.B h
+and
+.B l
+collapse or expand outline entries, and
+.B Enter
+jumps.
+In the bookmarks,
+.B r
+renames and
+.B d
+deletes the selected bookmark.
+.B Esc
+returns to the document and keeps the panel open;
+.B x
+hides it.
+.SS View
+.TP
+.BR + ", " = ", " \-
+Zoom in or out.
+Ctrl and the mouse wheel also zoom.
+.TP
+.B z
+Enter a zoom percentage from 50 to 600.
+.TP
+.B s
+Switch between single pages and two pages side by side, with the cover alone.
+.TP
+.BR r ", " R
+Rotate clockwise or counterclockwise.
+.TP
+.B t
+Next theme: light, dark, sepia or burgundy.
+.TP
+.B T
+Enter a theme name;
+.B Tab
+completes it.
+Light keeps the original colors; the others also color the interface.
+.SS Files and tabs
+.TP
+.B o
+Enter a document path.
+.B Tab
+completes files and folders.
+.TP
+.B gr
+List recent documents.
+Use
+.BR j ", " k ,
+.BR Enter ,
+or
+.B 1
+to
+.BR 9 ;
+for larger numbers press
+.BR g ,
+type the number and press
+.BR Enter .
+.TP
+.B gs
+Restore the last session.
+On the start screen,
+.B 0
+does the same.
+.TP
+.BR gt ", " gT
+Next or previous tab.
+With a count,
+.B gt
+goes to that tab and
+.B gT
+goes back that many tabs.
+.TP
+.BR Alt+1 " to " Alt+9 ", " Alt+0
+Go to tabs 1 to 10.
+.TP
+.B x
+Close the current tab; with a count, close that tab.
+.TP
+.B X
+Reopen the last closed tab with its reading position and settings.
+.TP
+.B Shift+Tab
+Show or hide the tab bar.
+.TP
+.B qq
+Quit.
+.TP
+.B ZZ
+Save annotations and quit.
+.SS Bookmarks and annotations
+.TP
+.B b
+Add a bookmark, with an optional title.
+.TP
+.BR Ctrl+1 " to " Ctrl+9 ", " Ctrl+0
+Jump to bookmarks 1 to 10.
+.TP
+.BR a ", right-click"
+Open the annotation tools: highlight, draw, text box and eraser.
+Select text and choose highlight to mark it.
+.TP
+.B Ctrl+C
+Copy the selected text.
+.TP
+.B Ctrl+S
+Save annotations.
+They are also saved automatically after each change.
+.TP
+.B Ctrl+Z
+Undo the last annotation change.
+.SH FILES
+.TP
+.I document\fB.lucubra.json
+Bookmarks and annotations of
+.IR document ,
+next to it.
+The document itself is never changed.
+.TP
+.I ~/.config/Lucubra/Lucubra.conf
+Recent files and the last session.
+.SH NOTES
+Lucubra is built with either MuPDF, which reads PDF and DRM-free EPUB,
+or Poppler, which reads PDF only.
+Documents that need a password are not supported.
+.SH LICENSE
+GNU General Public License, version 3 or later.
+Builds with MuPDF combine it with the AGPLv3 version of MuPDF.
