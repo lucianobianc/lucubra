@@ -38,7 +38,7 @@ public:
     QRectF mapPageRect(QRectF bounds) const;
     QPointF normalized(const QPointF &point, bool clampToPage = true) const;
     static QImage applyTheme(const QImage &source, Theme theme,
-        const std::function<bool()> &shouldAbort = {});
+        const std::function<bool()> &shouldAbort = {}, int intensity = 100);
 signals:
     void pageActivated(int page);
     void linkActivated(DocumentLink link);

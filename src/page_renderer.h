@@ -12,7 +12,7 @@ public:
     ~PageRenderer() override;
     void setDocument(const QString &path);
     void cancel();
-    void request(int page, double zoom, PageCanvas::Theme theme, QImage original = {}, QVector<DocumentLink> links = {});
+    void request(int page, double zoom, PageCanvas::Theme theme, QImage original = {}, QVector<DocumentLink> links = {}, int intensity = 100);
 signals:
     void finished(int page, PageCanvas::Theme theme,
         QImage original, QImage display, bool cancelled, QVector<DocumentLink> links);

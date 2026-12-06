@@ -157,7 +157,10 @@ QVariantMap TabbedReaderWindow::readingState(const ReaderWindow *reader) const
     const auto pending = pendingTabs_.constFind(reader);
     if (pending != pendingTabs_.cend()) return pending.value();
     const auto *view = reader->view_;
+    QVariantList intensities;
+    for (int value : reader->filterIntensities_) intensities.append(value);
     return {
+        {"filterIntensities", intensities},
         {"path", reader->document_.path()}, {"page", reader->currentPage()},
         {"scrollPosition", QPoint(view->horizontalScrollBar()->value(), view->verticalScrollBar()->value())},
         {"theme", reader->readingTheme_}, {"zoom", reader->zoom_}, {"rotation", view->rotation()},
@@ -168,6 +171,9 @@ QVariantMap TabbedReaderWindow::readingState(const ReaderWindow *reader) const
 
 void TabbedReaderWindow::restoreReadingState(ReaderWindow *reader, const QVariantMap &tab)
 {
+    const auto intensities = tab.value("filterIntensities").toList();
+    for (int i = 1; i < intensities.size() && i < reader->filterIntensities_.size(); ++i)
+        reader->filterIntensities_[i] = qBound(0, intensities[i].toInt(), 100);
     reader->applyTheme(tab.value("theme", 0).toInt());
     reader->twoPageAction_->setChecked(tab.value("twoPages", false).toBool());
     reader->setZoom(tab.value("zoom", 1.0).toDouble());

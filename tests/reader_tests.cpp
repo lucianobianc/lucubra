@@ -494,6 +494,59 @@ private slots:
         QCOMPARE(PageCanvas::applyTheme(source, PageCanvas::Theme::Burgundy).pixelColor(0, 0), QColor("#301b29"));
         QCOMPARE(source.pixelColor(0, 0), QColor(Qt::white));
     }
+    void filterIntensityBlendsAndReusesRasters() {
+        QImage source(3, 1, QImage::Format_RGB32);
+        source.setPixelColor(0, 0, Qt::white);
+        source.setPixelColor(1, 0, Qt::black);
+        source.setPixelColor(2, 0, QColor(20, 120, 230));
+        for (auto theme : {PageCanvas::Theme::Dark, PageCanvas::Theme::Sepia, PageCanvas::Theme::Burgundy}) {
+            QCOMPARE(PageCanvas::applyTheme(source, theme, {}, 0), source);
+            const auto full = PageCanvas::applyTheme(source, theme);
+            const auto half = PageCanvas::applyTheme(source, theme, {}, 50);
+            for (int x = 0; x < 3; ++x) {
+                const auto original = source.pixelColor(x, 0), filtered = full.pixelColor(x, 0);
+                QCOMPARE(half.pixelColor(x, 0), QColor((original.red() + filtered.red() + 1) / 2,
+                    (original.green() + filtered.green() + 1) / 2, (original.blue() + filtered.blue() + 1) / 2));
+            }
+        }
+        const auto cleanup = qScopeGuard([] { QSettings().remove("filterIntensity"); });
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        perform(window, "T dark");
+        auto *view = window.findChild<DocumentView *>();
+        const auto originalKey = view->pageCanvas(0)->originalImage().cacheKey();
+        QSignalSpy rendered(view->findChild<PageRenderer *>(), &PageRenderer::finished);
+        QTest::keyClicks(view, "[[[");
+        waitForRendering(view);
+        QCOMPARE(view->filterIntensity(), 70);
+        QCOMPARE(view->pageCanvas(0)->originalImage().cacheKey(), originalKey);
+        QVERIFY(!rendered.isEmpty());
+        const auto result = rendered.last();
+        QCOMPARE(qvariant_cast<QImage>(result[3]), PageCanvas::applyTheme(qvariant_cast<QImage>(result[2]), PageCanvas::Theme::Dark, {}, 70));
+        perform(window, "T sepia");
+        QCOMPARE(view->filterIntensity(), 100);
+        QTest::keyClicks(view, "[");
+        perform(window, "T dark");
+        QCOMPARE(view->filterIntensity(), 70);
+        QTest::keyClicks(view, "[[[[[[[[[[[[");
+        QCOMPARE(view->filterIntensity(), 0);
+        QTest::keyClicks(view, "]]]]]]]]]]]]");
+        QCOMPARE(view->filterIntensity(), 100);
+        QTest::keyClicks(view, "[[[");
+        waitForRendering(view);
+        QCOMPARE(view->filterIntensity(), 70);
+        ReaderWindow reopened;
+        activate(reopened);
+        QVERIFY(reopened.openDocument(pdf_));
+        perform(reopened, "T dark");
+        QCOMPARE(reopened.findChild<DocumentView *>()->filterIntensity(), 70);
+        perform(reopened, "T sepia");
+        QCOMPARE(reopened.findChild<DocumentView *>()->filterIntensity(), 90);
+        perform(reopened, "T light");
+        QTest::keyClicks(reopened.findChild<DocumentView *>(), "[");
+        QCOMPARE(reopened.findChild<DocumentView *>()->filterIntensity(), 100);
+    }
     void drawTextAndEraseHitTesting() {
         PageCanvas canvas;
         QImage paper(500, 700, QImage::Format_RGB32);
@@ -1317,6 +1370,7 @@ private slots:
         QVERIFY(list->isVisible());
     }
     void restoreLastSessionWithViewSettings() {
+        const auto cleanup = qScopeGuard([] { QSettings().remove("filterIntensity"); });
         QSettings().remove("lastSession");
         const auto second = directory_.filePath("session-second.pdf");
         QVERIFY(QFile::copy(pdf_, second));
@@ -1332,6 +1386,7 @@ private slots:
             auto *stack = window.findChild<QStackedWidget *>("documentReaders");
             auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
             perform(*reader, "T burgundy");
+            QTest::keyClicks(reader->findChild<DocumentView *>(), "[[");
             perform(*reader, "2");
             perform(*reader, "r");
             perform(*reader, "gp 2");
@@ -1342,6 +1397,7 @@ private slots:
             savedPageSize = view->pageCanvas(1)->size();
             QVERIFY(window.close());
         }
+        QSettings().remove("filterIntensity"); // Restore the saved tab value, independently of global defaults.
         TabbedReaderWindow window;
         window.show();
         window.activateWindow();
@@ -1361,6 +1417,7 @@ private slots:
         QCOMPARE(view->rotation(), 1);
         QVERIFY(action(*reader, "Two-page view")->isChecked());
         QCOMPARE(reader->readingTheme(), 3);
+        QCOMPARE(reader->findChild<DocumentView *>()->filterIntensity(), 80);
         QVERIFY(view->pageCanvas(1)->width() > view->pageCanvas(1)->height());
         QCOMPARE(view->pageCanvas(1)->size(), savedPageSize);
         QCOMPARE(view->verticalScrollBar()->value(), savedScroll);

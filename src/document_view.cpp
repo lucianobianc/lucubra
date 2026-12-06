@@ -33,7 +33,7 @@ DocumentView::DocumentView(QWidget *parent) : QScrollArea(parent), renderer_(thi
                 } else {
                     pageCanvas(page)->setRenderedImages(std::move(original), std::move(display), theme);
                     pageCanvas(page)->setLinks(std::move(links));
-                    rendered_.insert(page, {pendingSize_, theme});
+                    rendered_.insert(page, {pendingSize_, theme, pendingIntensity_});
                 }
             }
             updateVisiblePages();
@@ -304,7 +304,7 @@ void DocumentView::updateVisiblePages()
         } else ++entry;
     }
     if (pendingPage_ >= 0) {
-        if (pendingPage_ < first || pendingPage_ > last || pendingTheme_ != theme_ ||
+        if (pendingPage_ < first || pendingPage_ > last || pendingTheme_ != theme_ || pendingIntensity_ != intensity_ ||
             pendingSize_ != Document::rasterSize(pageSizes_[pendingPage_], zoom_))
             renderer_.cancel();
         return;
@@ -317,14 +317,15 @@ void DocumentView::updateVisiblePages()
         const QSize size = Document::rasterSize(pageSizes_[page], zoom_);
         const auto cached = rendered_.constFind(page);
         if (failedPages_.contains(page) ||
-            (cached != rendered_.cend() && cached->size == size && cached->theme == theme_))
+            (cached != rendered_.cend() && cached->size == size && cached->theme == theme_ && cached->intensity == intensity_))
             continue;
         QImage original;
         if (cached != rendered_.cend() && cached->size == size) original = pages_[page]->originalImage();
         pendingPage_ = page;
         pendingSize_ = size;
         pendingTheme_ = theme_;
-        renderer_.request(page, zoom_, theme_, std::move(original), pages_[page]->links());
+        pendingIntensity_ = intensity_;
+        renderer_.request(page, zoom_, theme_, std::move(original), pages_[page]->links(), intensity_);
         return;
     }
 }
@@ -384,10 +385,12 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event)
     return QScrollArea::eventFilter(watched, event);
 }
 
-void DocumentView::setTheme(PageCanvas::Theme theme)
+void DocumentView::setTheme(PageCanvas::Theme theme, int intensity)
 {
-    if (theme_ == theme) return;
+    intensity = qBound(0, intensity, 100);
+    if (theme_ == theme && intensity_ == intensity) return;
     theme_ = theme;
+    intensity_ = intensity;
     failedPages_.clear();
     updateVisiblePages();
 }

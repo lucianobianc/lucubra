@@ -236,6 +236,8 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     else if (text == "u") scrollVertical(-scroll_->viewport()->height() / 2);
     else if (text == "h") scroll_->horizontalScrollBar()->setValue(scroll_->horizontalScrollBar()->value() - 48);
     else if (text == "l") scroll_->horizontalScrollBar()->setValue(scroll_->horizontalScrollBar()->value() + 48);
+    else if (text == "[") adjustFilterIntensity(-10);
+    else if (text == "]") adjustFilterIntensity(10);
     else if (text == "+" || text == "=") setZoom(zoom_ + DocumentView::ZoomStep);
     else if (text == "-") setZoom(zoom_ - DocumentView::ZoomStep);
     else if (text == "1" || text == "2") twoPageAction_->setChecked(text == "2");

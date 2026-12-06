@@ -9,6 +9,8 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QMenu>
+#include <QSettings>
+#include <QStatusBar>
 #include <QToolButton>
 #include <QWidgetAction>
 using namespace ReaderPopups;
@@ -131,7 +133,7 @@ void ReaderWindow::applyTheme(int index)
 {
     if (index < 0 || index > 3) return;
     readingTheme_ = index;
-    view_->setTheme(static_cast<PageCanvas::Theme>(index));
+    view_->setTheme(static_cast<PageCanvas::Theme>(index), filterIntensities_[index]);
     const auto colors = themePalette();
     if (tabs_) tabs_->updateTheme(*this);
     setPalette(colors);
@@ -139,6 +141,19 @@ void ReaderWindow::applyTheme(int index)
     scroll_->viewport()->setPalette(colors);
     highlightOutlinePage(page_);
     updateToolIcons(palette().color(QPalette::WindowText));
+}
+
+void ReaderWindow::adjustFilterIntensity(int amount)
+{
+    if (readingTheme_ == 0) {
+        statusBar()->showMessage(QStringLiteral("Light uses original document colors. Choose a filter with t/T."), 3000);
+        return;
+    }
+    auto &intensity = filterIntensities_[readingTheme_];
+    intensity = qBound(0, intensity + amount, 100);
+    QSettings().setValue(QStringLiteral("filterIntensity/%1").arg(readingTheme_), intensity);
+    view_->setTheme(static_cast<PageCanvas::Theme>(readingTheme_), intensity);
+    statusBar()->showMessage(QStringLiteral("Filter intensity: %1% · [ decrease · ] increase").arg(intensity), 3000);
 }
 
 QPalette ReaderWindow::themePalette() const

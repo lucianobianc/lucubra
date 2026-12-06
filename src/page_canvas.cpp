@@ -58,20 +58,24 @@ void PageCanvas::releaseImage()
     update();
 }
 
-QImage PageCanvas::applyTheme(const QImage &source, Theme theme, const std::function<bool()> &shouldAbort)
+QImage PageCanvas::applyTheme(const QImage &source, Theme theme, const std::function<bool()> &shouldAbort, int intensity)
 {
     if (source.isNull()) return {};
     auto result = source.convertToFormat(QImage::Format_RGB32);
-    if (theme == Theme::Light) return result;
+    intensity = qBound(0, intensity, 100);
+    if (theme == Theme::Light || intensity == 0) return result;
     const QColor paper = theme == Theme::Dark ? QColor("#202329") :
         theme == Theme::Sepia ? QColor("#ead9b5") : QColor("#301b29");
     const QColor ink = theme == Theme::Dark ? QColor("#dadde3") :
         theme == Theme::Sepia ? QColor("#463627") : QColor("#e4bcc5");
-    const auto mappedColor = [&paper, &ink](int red, int green, int blue) {
+    const auto mappedColor = [&paper, &ink, intensity](int red, int green, int blue) {
         const double light = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
-        return qRgb(qRound(ink.red() + light * (paper.red() - ink.red())),
-            qRound(ink.green() + light * (paper.green() - ink.green())),
-            qRound(ink.blue() + light * (paper.blue() - ink.blue())));
+        const auto blend = [intensity, light](int original, int paperChannel, int inkChannel) {
+            const int filtered = qRound(inkChannel + light * (paperChannel - inkChannel));
+            return (original * (100 - intensity) + filtered * intensity + 50) / 100;
+        };
+        return qRgb(blend(red, paper.red(), ink.red()), blend(green, paper.green(), ink.green()),
+            blend(blue, paper.blue(), ink.blue()));
     };
     std::array<QRgb, 256> grayColors;
     for (int i = 0; i < 256; ++i) grayColors[i] = mappedColor(i, i, i);

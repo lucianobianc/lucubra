@@ -59,6 +59,8 @@ Matches appear as they are found. In find mode <b>n/p</b> move to the next or pr
 <li><b>t</b> cycles themes. <b>T</b> opens direct theme selection: <b>light</b>, <b>dark</b>,
 <b>sepia</b>, or <b>burgundy</b>. <b>Tab</b> completes or cycles names.
 Light follows the system theme for the interface and preserves original document colors.</li>
+<li><b>[/]</b> decrease/increase filter intensity by 10%, from original colors (0%) to the full filter (100%).
+Each filter remembers its setting. Light stays unchanged.</li>
 </ul>
 <h2>Bookmarks and annotations</h2>
 <ul>
