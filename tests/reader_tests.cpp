@@ -1,5 +1,6 @@
 #include "annotations.h"
 #include "epub_fixture.h"
+#include "keymap.h"
 #include "document.h"
 #include "page_canvas.h"
 #include "reader_window.h"
@@ -87,7 +88,7 @@ private:
         else if (sequence == "bookmarks") QTest::keyClick(view, Qt::Key_Tab, Qt::ControlModifier);
         else if (sequence == "tabs") QTest::keyClick(view, Qt::Key_Tab, Qt::ShiftModifier);
         else QTest::keyClicks(view, sequence);
-        auto *input = window.findChild<QLineEdit *>(sequence == "b" ? "bookmarkTitle" : "actionInput");
+        auto *input = window.findChild<QLineEdit *>("actionInput");
         if (input->isVisible()) {
             input->setText(value);
             QTest::keyClick(input, Qt::Key_Return);
@@ -605,7 +606,7 @@ private slots:
         QCOMPARE(view->filterContrast(), 110);
         QCOMPARE(view->filterSaturation(), 90);
         QTest::keyClicks(view, "b");
-        auto *title = window.findChild<QLineEdit *>("bookmarkTitle");
+        auto *title = window.findChild<QLineEdit *>("actionInput");
         QTest::keyClicks(title, "[]{}");
         QCOMPARE(title->text(), QString("[]{}"));
         QCOMPARE(view->filterContrast(), 110);
@@ -901,6 +902,58 @@ private slots:
         QVERIFY(input->isVisible());
         QCOMPARE(window.currentPage(), 1);
     }
+    void keymapResolvesSequencesAndContexts() {
+        QStringList ran;
+        Keymap keys;
+        keys.add("j", "Scroll down", [&] { ran.append("j"); });
+        keys.add("gg", "First page", [&] { ran.append("gg"); }).withHint("first page");
+        keys.add("gp", "Enter a page", [&] { ran.append("gp"); });
+        keys.add("<Space>", "Next page", [&] { ran.append("space"); }).requireDocument();
+        keys.add("<C-Tab>", "Bookmarks", [&] { ran.append("bookmarks"); }).allowWhileEditing();
+        keys.add("o", "Open", [&] { ran.append("o"); }).noRepeat();
+        const auto press = [&](const QString &key, bool hasDocument, bool editing, bool autoRepeat) {
+            const auto result = keys.press(key, {hasDocument, editing, autoRepeat});
+            if (result.action) result.action();
+            return result.result;
+        };
+        QCOMPARE(press("j", true, false, false), Keymap::Result::Handled);
+        QCOMPARE(press("g", true, false, false), Keymap::Result::Pending);
+        QCOMPARE(keys.pendingHint(), QString("g: g first page · p Enter a page · Esc cancel"));
+        // A held key neither completes nor drops the pending sequence.
+        QCOMPARE(press("g", true, false, true), Keymap::Result::Handled);
+        QVERIFY(keys.isPending());
+        QCOMPARE(press("g", true, false, false), Keymap::Result::Handled);
+        QCOMPARE(press("g", true, false, false), Keymap::Result::Pending);
+        QCOMPARE(press("q", true, false, false), Keymap::Result::Invalid);
+        QVERIFY(!keys.isPending());
+        QCOMPARE(press("<Space>", false, false, false), Keymap::Result::Unbound);
+        QCOMPARE(press("<Space>", true, false, false), Keymap::Result::Handled);
+        QCOMPARE(press("j", true, true, false), Keymap::Result::Unbound);
+        QCOMPARE(press("<C-Tab>", true, true, false), Keymap::Result::Handled);
+        QCOMPARE(press("o", true, false, true), Keymap::Result::Handled);
+        QCOMPARE(press("x", true, false, false), Keymap::Result::Unbound);
+        QCOMPARE(ran, QStringList({"j", "gg", "space", "bookmarks"}));
+    }
+    void keyNamesFollowBindingSpelling() {
+        const auto name = [](int key, Qt::KeyboardModifiers modifiers, const QString &text = {}) {
+            return keyName(QKeyEvent(QEvent::KeyPress, key, modifiers, text));
+        };
+        QCOMPARE(name(Qt::Key_J, Qt::NoModifier, "j"), QString("j"));
+        QCOMPARE(name(Qt::Key_G, Qt::ShiftModifier, "g"), QString("G"));
+        QCOMPARE(name(Qt::Key_Apostrophe, Qt::NoModifier, "'"), QString("'"));
+        QCOMPARE(name(Qt::Key_Space, Qt::ShiftModifier, " "), QString("<S-Space>"));
+        QCOMPARE(name(Qt::Key_Backtab, Qt::ShiftModifier), QString("<S-Tab>"));
+        QCOMPARE(name(Qt::Key_Tab, Qt::ControlModifier), QString("<C-Tab>"));
+        QCOMPARE(name(Qt::Key_1, Qt::AltModifier, "1"), QString("<A-1>"));
+        QCOMPARE(name(Qt::Key_0, Qt::ControlModifier | Qt::KeypadModifier), QString("<C-0>"));
+        QCOMPARE(name(Qt::Key_BracketLeft, Qt::ControlModifier, "\x1b"), QString("<C-[>"));
+        QCOMPARE(name(Qt::Key_BraceRight, Qt::ShiftModifier, "}"), QString("}"));
+        QCOMPARE(name(Qt::Key_Shift, Qt::ShiftModifier), QString());
+        QCOMPARE(name(Qt::Key_C, Qt::ControlModifier), QString("<C-c>"));
+        QCOMPARE(keyLabel("<C-Tab>"), QString("Ctrl+Tab"));
+        QCOMPARE(keyLabel("<S-Space>"), QString("Shift+Space"));
+        QCOMPARE(keyLabel("gg"), QString("gg"));
+    }
     void inlineValidationAndPrefixContexts() {
         ReaderWindow window;
         activate(window);
@@ -922,6 +975,7 @@ private slots:
         QVERIFY(view->hasFocus());
         QTest::keyClicks(view, "gq");
         QVERIFY(window.isVisible());
+        QVERIFY(window.statusBar()->currentMessage().contains("Unknown keys: gq"));
         QTest::keyClicks(view, "f");
         QTest::keyClick(view, Qt::Key_Escape);
         QVERIFY(window.statusBar()->currentMessage().isEmpty());
@@ -1338,7 +1392,7 @@ private slots:
         auto *list = window.findChild<QListWidget *>("bookmarksList");
         perform(window, "gp 2");
         QTest::keyClicks(view, "b");
-        auto *title = window.findChild<QLineEdit *>("bookmarkTitle");
+        auto *title = window.findChild<QLineEdit *>("actionInput");
         QVERIFY(title->isVisible());
         QVERIFY(title->hasFocus());
         QVERIFY(!QApplication::activeModalWidget());
@@ -1884,7 +1938,7 @@ private slots:
         external.bookmarks.append({external.nextBookmarkId++, 0, {}, "External"});
         QVERIFY(external.save(path, doc.fingerprint(), error));
         QTest::keyClicks(first.findChild<DocumentView *>(), "b");
-        auto *input = first.findChild<QLineEdit *>("bookmarkTitle");
+        auto *input = first.findChild<QLineEdit *>("actionInput");
         input->setText("Local");
         QVERIFY(QMetaObject::invokeMethod(input, "returnPressed", Qt::DirectConnection));
         QTRY_COMPARE(list->count(), 3);
@@ -2332,6 +2386,10 @@ private slots:
             dialog->accept();
             QVERIFY(text.contains("gp"));
             QVERIFY(text.contains("Highlight"));
+            // The key reference is generated from the keymap.
+            QVERIFY(text.contains("Ctrl+Tab"));
+            QVERIFY(text.contains("Ctrl+1–9, Ctrl+0"));
+            QVERIFY(text.contains("Return to the position before the last jump"));
         });
         perform(window, "q");
         QVERIFY(!window.isVisible());

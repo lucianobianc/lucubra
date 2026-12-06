@@ -1,5 +1,6 @@
 #include "reader_window.h"
 #include "reader_popups.h"
+#include "recent_files.h"
 #include "tabbed_reader_window.h"
 #include <QDir>
 #include <QFileInfo>
@@ -15,6 +16,8 @@ using namespace ReaderPopups;
 namespace {
 constexpr auto RecentFilesKey = "recentFiles";
 constexpr int RecentFilesLimit = 15;
+}
+
 QStringList recentFiles()
 {
     QSettings settings;
@@ -28,6 +31,12 @@ QStringList recentFiles()
     return paths;
 }
 
+void rememberRecentFile(const QString &path)
+{
+    auto paths = recentFiles();
+    paths.removeAll(path);
+    paths.prepend(path);
+    QSettings().setValue(RecentFilesKey, paths.mid(0, RecentFilesLimit));
 }
 
 void ReaderWindow::populateRecentList(QListWidget *list, const QStringList &paths)
@@ -129,12 +138,4 @@ void ReaderWindow::showRecentFiles()
     list->setFocus();
     dialog.exec();
     if (!tabs_ || tabs_->isCurrent(this)) focusReader();
-}
-
-void ReaderWindow::rememberRecentFile(const QString &path)
-{
-    auto paths = recentFiles();
-    paths.removeAll(path);
-    paths.prepend(path);
-    QSettings().setValue(RecentFilesKey, paths.mid(0, RecentFilesLimit));
 }

@@ -9,7 +9,6 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QMenu>
-#include <QSettings>
 #include <QStatusBar>
 #include <QToolButton>
 #include <QWidgetAction>
@@ -29,9 +28,6 @@ void ReaderWindow::createActions()
     twoPageAction_->setCheckable(true);
     connect(twoPageAction_, &QAction::toggled, view_, &DocumentView::setTwoPageView);
     connect(twoPageAction_, &QAction::triggered, this, [this] { annotationMenu_->hide(); });
-    helpAction_ = new QAction(QStringLiteral("Help [?]"), this);
-    addAction(helpAction_);
-    connect(helpAction_, &QAction::triggered, this, &ReaderWindow::showHelp);
 }
 
 void ReaderWindow::createAnnotationTools()
@@ -66,7 +62,7 @@ void ReaderWindow::createAnnotationTools()
         connect(action, &QAction::triggered, this, [this, tool] {
             annotationMenu_->hide();
             view_->setTool(tool);
-            scroll_->setFocus();
+            view_->setFocus();
         });
         return action;
     };
@@ -131,16 +127,22 @@ void ReaderWindow::showAnnotationTools(QPoint globalPosition)
 
 void ReaderWindow::applyTheme(int index)
 {
-    if (index < 0 || index > 3) return;
+    if (index < 0 || index >= int(filters_.size())) return;
     readingTheme_ = index;
-    view_->setTheme(static_cast<PageCanvas::Theme>(index), filterIntensities_[index], filterContrasts_[index], filterSaturations_[index]);
+    applyFilters();
     const auto colors = themePalette();
     if (tabs_) tabs_->updateTheme(*this);
     setPalette(colors);
     annotationMenu_->setPalette(colors);
-    scroll_->viewport()->setPalette(colors);
-    highlightOutlinePage(page_);
+    view_->viewport()->setPalette(colors);
+    updateOutlineHighlight();
     updateToolIcons(palette().color(QPalette::WindowText));
+}
+
+void ReaderWindow::applyFilters()
+{
+    const auto &filter = filters_[readingTheme_];
+    view_->setTheme(static_cast<PageCanvas::Theme>(readingTheme_), filter.intensity, filter.contrast, filter.saturation);
 }
 
 void ReaderWindow::adjustFilter(FilterControl control, int amount)
@@ -149,17 +151,15 @@ void ReaderWindow::adjustFilter(FilterControl control, int amount)
         statusBar()->showMessage(QStringLiteral("Light uses original document colors. Choose a filter with t/T."), 3000);
         return;
     }
-    auto &values = control == FilterControl::Intensity ? filterIntensities_ :
-        control == FilterControl::Contrast ? filterContrasts_ : filterSaturations_;
-    const auto key = control == FilterControl::Intensity ? QStringLiteral("filterIntensity") :
-        control == FilterControl::Contrast ? QStringLiteral("filterContrast") : QStringLiteral("filterSaturation");
+    auto &filter = filters_[readingTheme_];
+    int &value = control == FilterControl::Intensity ? filter.intensity :
+        control == FilterControl::Contrast ? filter.contrast : filter.saturation;
+    value += amount;
+    filter = filter.bounded();
+    saveThemeFilter(readingTheme_, filter);
+    applyFilters();
     const auto label = control == FilterControl::Intensity ? QStringLiteral("Intensity") :
         control == FilterControl::Contrast ? QStringLiteral("Contrast") : QStringLiteral("Saturation");
-    auto &value = values[readingTheme_];
-    value = qBound(0, value + amount, control == FilterControl::Intensity ? 100 : 200);
-    QSettings().setValue(QStringLiteral("%1/%2").arg(key).arg(readingTheme_), value);
-    view_->setTheme(static_cast<PageCanvas::Theme>(readingTheme_), filterIntensities_[readingTheme_],
-        filterContrasts_[readingTheme_], filterSaturations_[readingTheme_]);
     statusBar()->showMessage(QStringLiteral("%1: %2%").arg(label).arg(value), 3000);
 }
 

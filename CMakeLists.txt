@@ -41,11 +41,16 @@ add_library(reader_core
   src/page_canvas.cpp
   src/document_view.cpp
   src/icons.cpp
-  src/reader_window.cpp
-  src/reader_entry.cpp
-  src/reader_input.cpp
-  src/reader_tools.cpp
+  src/keymap.cpp
+  src/prompt_bar.cpp
+  src/reading_state.cpp
   src/reader_panels.cpp
+  src/reader_window.cpp
+  src/reader_commands.cpp
+  src/reader_input.cpp
+  src/reader_prompts.cpp
+  src/reader_navigation.cpp
+  src/reader_tools.cpp
   src/reader_files.cpp
   src/reader_help.cpp
   src/reader_popups.cpp
