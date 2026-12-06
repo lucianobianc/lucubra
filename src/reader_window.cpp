@@ -24,14 +24,10 @@
 #include <QTreeWidget>
 #include <algorithm>
 
-ReaderWindow::ReaderWindow(QWidget *parent) : ReaderWindow(nullptr, parent, true)
+ReaderWindow::ReaderWindow(TabbedReaderWindow &tabs, QWidget *parent, bool showWelcome)
+    : QMainWindow(parent), tabs_(tabs)
 {
-}
-
-ReaderWindow::ReaderWindow(TabbedReaderWindow *tabs, QWidget *parent, bool showWelcome)
-    : QMainWindow(parent), tabs_(tabs), filters_(savedThemeFilters())
-{
-    if (tabs_) setWindowFlags(Qt::Widget);
+    setWindowFlags(Qt::Widget);
     setWindowTitle(QStringLiteral("Lucubra — Document reader"));
     resize(1100, 800);
     view_ = new DocumentView(this);
@@ -57,7 +53,7 @@ ReaderWindow::ReaderWindow(TabbedReaderWindow *tabs, QWidget *parent, bool showW
     prompt_ = new PromptBar(statusBar());
     connect(prompt_, &PromptBar::finished, this, [this](QWidget *previousFocus) {
         updateStatus();
-        if (tabs_ && !tabs_->isCurrent(this)) return;
+        if (!tabs_.isCurrent(this)) return;
         if (previousFocus && previousFocus->isVisible() && previousFocus != prompt_->input())
             previousFocus->setFocus();
         else focusReader();
@@ -103,21 +99,11 @@ ReaderWindow::ReaderWindow(TabbedReaderWindow *tabs, QWidget *parent, bool showW
     connect(&annotationWatcher_, &QFileSystemWatcher::fileChanged, this, &ReaderWindow::refreshAnnotations);
     connect(view_->verticalScrollBar(), &QScrollBar::valueChanged, this, &ReaderWindow::updateOutlineHighlight);
     connect(view_->horizontalScrollBar(), &QScrollBar::valueChanged, this, &ReaderWindow::updateOutlineHighlight);
-    // With tabs, the tabbed window passes key presses to the current tab.
-    if (!tabs_) qApp->installEventFilter(this);
-}
-
-bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
-{
-    if (event->type() == QEvent::KeyPress && handleKey(object, static_cast<QKeyEvent *>(event)))
-        return true;
-    if (event->type() == QEvent::KeyRelease) handleKeyRelease(static_cast<QKeyEvent *>(event));
-    return QMainWindow::eventFilter(object, event);
 }
 
 bool ReaderWindow::openDocument(const QString &path, bool reportOpenError)
 {
-    return tabs_ ? tabs_->openDocument(path, reportOpenError) : loadDocument(path, reportOpenError);
+    return tabs_.openDocument(path, reportOpenError);
 }
 
 bool ReaderWindow::loadDocument(const QString &path, bool reportOpenError)
@@ -187,7 +173,7 @@ ReadingState ReaderWindow::readingState() const
 
 void ReaderWindow::restoreReadingState(const ReadingState &state)
 {
-    if (state.filters) filters_ = *state.filters;
+    filters_ = state.filters.value_or(ThemeFilters{});
     applyTheme(state.theme);
     twoPageAction_->setChecked(state.twoPages);
     setZoom(state.zoom);
@@ -275,12 +261,6 @@ bool ReaderWindow::confirmUnsavedChanges()
     return QMessageBox::warning(this, QStringLiteral("Unsaved annotations"),
         QStringLiteral("Could not save annotations for %1. Discard changes?").arg(QFileInfo(document_.path()).fileName()),
         QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Discard;
-}
-
-void ReaderWindow::closeEvent(QCloseEvent *event)
-{
-    if (confirmUnsavedChanges()) event->accept();
-    else event->ignore();
 }
 
 void ReaderWindow::addAnnotation(const Annotation &mark)

@@ -131,7 +131,7 @@ void ReaderWindow::applyTheme(int index)
     readingTheme_ = index;
     applyFilters();
     const auto colors = themePalette();
-    if (tabs_) tabs_->updateTheme(*this);
+    tabs_.updateTheme(*this);
     setPalette(colors);
     annotationMenu_->setPalette(colors);
     view_->viewport()->setPalette(colors);
@@ -156,7 +156,6 @@ void ReaderWindow::adjustFilter(FilterControl control, int amount)
         control == FilterControl::Contrast ? filter.contrast : filter.saturation;
     value += amount;
     filter = filter.bounded();
-    saveThemeFilter(readingTheme_, filter);
     applyFilters();
     const auto label = control == FilterControl::Intensity ? QStringLiteral("Intensity") :
         control == FilterControl::Contrast ? QStringLiteral("Contrast") : QStringLiteral("Saturation");

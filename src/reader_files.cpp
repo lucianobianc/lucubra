@@ -66,7 +66,7 @@ void ReaderWindow::createWelcomePage()
     layout->addWidget(panel, 1);
     layout->addStretch();
     auto *content = new QVBoxLayout(panel);
-    const bool canRestore = tabs_ && tabs_->hasLastSession();
+    const bool canRestore = tabs_.hasLastSession();
     auto *title = new QLabel(QStringLiteral("Recent documents"), panel);
     auto headingFont = title->font();
     headingFont.setBold(true);
@@ -91,8 +91,8 @@ void ReaderWindow::createWelcomePage()
         }
         content->addWidget(list, 1);
         const auto openItem = [this](QListWidgetItem *item) {
-            if (centralPages_->currentWidget() == view_ || (tabs_ && !tabs_->isCurrent(this))) return;
-            if (item->data(RestoreSessionRole).toBool()) tabs_->restoreLastSession();
+            if (centralPages_->currentWidget() == view_ || !tabs_.isCurrent(this)) return;
+            if (item->data(RestoreSessionRole).toBool()) tabs_.restoreLastSession();
             else openDocument(item->data(Qt::UserRole).toString());
         };
         connect(list, &QListWidget::itemClicked, this, openItem);
@@ -137,5 +137,5 @@ void ReaderWindow::showRecentFiles()
     });
     list->setFocus();
     dialog.exec();
-    if (!tabs_ || tabs_->isCurrent(this)) focusReader();
+    if (tabs_.isCurrent(this)) focusReader();
 }

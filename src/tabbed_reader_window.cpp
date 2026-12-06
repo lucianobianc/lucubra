@@ -111,7 +111,7 @@ int TabbedReaderWindow::addPendingTab(const QString &path, std::optional<Reading
     const int existing = documentTab(path);
     if (existing >= 0) return existing;
     const auto identity = documentIdentity(path);
-    auto *reader = new ReaderWindow(this, readers_, false);
+    auto *reader = new ReaderWindow(*this, readers_, false);
     reader->setRenderingEnabled(false);
     readers_->addWidget(reader);
     pendingTabs_.insert(reader, {path, std::move(state)});
@@ -250,7 +250,7 @@ void TabbedReaderWindow::showWelcome()
         readers_->removeWidget(old);
         old->deleteLater();
     }
-    auto *welcome = new ReaderWindow(this, readers_, true);
+    auto *welcome = new ReaderWindow(*this, readers_, true);
     readers_->insertWidget(0, welcome);
     readers_->setCurrentWidget(welcome);
     setPalette(QPalette{});

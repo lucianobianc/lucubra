@@ -22,18 +22,16 @@ class ReaderSearch;
 class TabbedReaderWindow;
 
 // Reads one document: the page view, its panels, the bottom bar and keyboard commands.
-// Inside a TabbedReaderWindow there is one per tab, plus one for the start screen.
+// A TabbedReaderWindow holds one per tab, plus one for the start screen.
 class ReaderWindow : public QMainWindow {
     Q_OBJECT
 public:
-    // A standalone window, without tabs.
-    explicit ReaderWindow(QWidget *parent = nullptr);
     // A tab of the given window, or its start screen when showWelcome is true.
-    ReaderWindow(TabbedReaderWindow *tabs, QWidget *parent, bool showWelcome);
+    ReaderWindow(TabbedReaderWindow &tabs, QWidget *parent, bool showWelcome);
 
-    // Opens the document in a tab when there are tabs, otherwise in this window.
+    // Opens the document in a tab, reusing the tab that already shows it.
     bool openDocument(const QString &path, bool reportOpenError = true);
-    // Opens the document in this window.
+    // Opens the document in this tab.
     bool loadDocument(const QString &path, bool reportOpenError = true);
     QString documentPath() const { return document_.path(); }
     int readingTheme() const { return readingTheme_; }
@@ -47,14 +45,11 @@ public:
     QPalette themePalette() const;
     void updateToolIcons(QColor foreground);
 
-    // Handles a key press anywhere in the application. Returns true when consumed.
+    // Handles a key press anywhere in the application while this tab is current.
+    // Returns true when consumed.
     bool handleKey(QObject *receiver, QKeyEvent *key);
     // Ends scrolling started by a held key.
     void handleKeyRelease(QKeyEvent *key);
-
-protected:
-    bool eventFilter(QObject *object, QEvent *event) override;
-    void closeEvent(QCloseEvent *event) override;
 
 private:
     // Keyboard: the keymap table in reader_commands.cpp, routing in reader_input.cpp
@@ -119,7 +114,7 @@ private:
     void eraseAnnotation(int index);
 
     Document document_;
-    TabbedReaderWindow *tabs_ = nullptr;
+    TabbedReaderWindow &tabs_;
     AnnotationStore annotations_;
     AnnotationStore savedAnnotations_;
     QFileSystemWatcher annotationWatcher_;

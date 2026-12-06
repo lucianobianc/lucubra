@@ -34,7 +34,7 @@ bool ReaderWindow::handleKey(QObject *receiver, QKeyEvent *key)
         return handlePopupKey(popup, name, escape, editing, key->isAutoRepeat());
     if (auto *dialog = QApplication::activeModalWidget())
         return dialog->parentWidget() == this && handleDialogKey(dialog, name, escape, editing);
-    if (!window()->isActiveWindow() || (tabs_ && !tabs_->isCurrent(this))) return false;
+    if (!window()->isActiveWindow() || !tabs_.isCurrent(this)) return false;
     if (escape) return handleEscape();
     if (name.isEmpty()) return false; // A modifier alone, which must not end a sequence.
 

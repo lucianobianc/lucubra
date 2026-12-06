@@ -14,12 +14,9 @@ struct FilterSettings {
 };
 
 // One entry per reading theme, in the order of PageCanvas::Theme. Light keeps the
-// original colors, so its entry is never used.
+// original colors, so its entry is never used. Each tab has its own filters, and a
+// new tab starts from the defaults.
 using ThemeFilters = std::array<FilterSettings, 4>;
-
-// The filters last chosen for each theme, kept across sessions.
-ThemeFilters savedThemeFilters();
-void saveThemeFilter(int theme, const FilterSettings &filter);
 
 // Everything needed to reopen a document where and how it was being read.
 struct ReadingState {
@@ -32,7 +29,7 @@ struct ReadingState {
     bool twoPages = false;
     bool outlineVisible = true;
     bool bookmarksVisible = false;
-    // Missing when a saved session did not record filters; the saved settings apply then.
+    // Missing when a saved session did not record filters; the defaults apply then.
     std::optional<ThemeFilters> filters;
 
     // The map format is stored in the settings for session restore.

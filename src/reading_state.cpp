@@ -1,20 +1,11 @@
 #include "reading_state.h"
-#include <QSettings>
 #include <QVariantList>
 
 namespace {
-// Settings keys, and session keys holding one value per theme.
-constexpr auto IntensityKey = "filterIntensity";
-constexpr auto ContrastKey = "filterContrast";
-constexpr auto SaturationKey = "filterSaturation";
+// Session keys holding one value per theme.
 constexpr auto IntensitiesKey = "filterIntensities";
 constexpr auto ContrastsKey = "filterContrasts";
 constexpr auto SaturationsKey = "filterSaturations";
-
-QString themeKey(const char *key, int theme)
-{
-    return QStringLiteral("%1/%2").arg(QLatin1String(key)).arg(theme);
-}
 
 QVariantList perTheme(const ThemeFilters &filters, int FilterSettings::*value)
 {
@@ -34,28 +25,6 @@ void readPerTheme(const QVariantMap &map, const char *key, ThemeFilters &filters
 FilterSettings FilterSettings::bounded() const
 {
     return {qBound(0, intensity, 100), qBound(0, contrast, 200), qBound(0, saturation, 200)};
-}
-
-ThemeFilters savedThemeFilters()
-{
-    QSettings settings;
-    ThemeFilters filters;
-    for (int theme = 1; theme < int(filters.size()); ++theme) {
-        filters[theme] = FilterSettings{
-            settings.value(themeKey(IntensityKey, theme), 100).toInt(),
-            settings.value(themeKey(ContrastKey, theme), 100).toInt(),
-            settings.value(themeKey(SaturationKey, theme), 100).toInt(),
-        }.bounded();
-    }
-    return filters;
-}
-
-void saveThemeFilter(int theme, const FilterSettings &filter)
-{
-    QSettings settings;
-    settings.setValue(themeKey(IntensityKey, theme), filter.intensity);
-    settings.setValue(themeKey(ContrastKey, theme), filter.contrast);
-    settings.setValue(themeKey(SaturationKey, theme), filter.saturation);
 }
 
 QVariantMap ReadingState::toVariant() const
@@ -86,8 +55,8 @@ ReadingState ReadingState::fromVariant(const QVariantMap &map)
     state.outlineVisible = map.value("outlineVisible", true).toBool();
     state.bookmarksVisible = map.value("bookmarksVisible", false).toBool();
     if (map.contains(IntensitiesKey) || map.contains(ContrastsKey) || map.contains(SaturationsKey)) {
-        // Older sessions record only some of the filters; the others keep their saved values.
-        auto filters = savedThemeFilters();
+        // Older sessions record only some of the filters; the others keep their defaults.
+        ThemeFilters filters;
         readPerTheme(map, IntensitiesKey, filters, &FilterSettings::intensity);
         readPerTheme(map, ContrastsKey, filters, &FilterSettings::contrast);
         readPerTheme(map, SaturationsKey, filters, &FilterSettings::saturation);

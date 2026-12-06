@@ -16,29 +16,27 @@ void ReaderWindow::createKeymap()
     keys.beginSection(QStringLiteral("Files and tabs"));
     keys.add("o", "Enter a document path. Tab completes files and folders.", [this] { promptOpen(); }).noRepeat();
     keys.add("gr", "List recent documents", [this] { showRecentFiles(); }).withHint("recents");
-    if (tabs_) {
-        keys.add("gs", "Restore the last session", [this] { tabs_->restoreLastSession(); }).withHint("restore");
-        for (int digit = 0; digit <= 9; ++digit) {
-            const int tab = digit == 0 ? 9 : digit - 1;
-            auto &binding = keys.add(QStringLiteral("<A-%1>").arg(digit), "Switch to tabs 1–10",
-                [this, tab] { tabs_->selectTab(tab); }).allowWhileEditing();
-            if (digit == 1) binding.shownAs("Alt+1–9, Alt+0");
-            else binding.hideFromHelp();
-        }
-        keys.add("gt", "Enter a tab number", [this] {
-            promptNumber(QStringLiteral("Tab number"), 1, tabs_->tabCount(), QStringLiteral("tab number"),
-                [this](int tab) { tabs_->selectTab(tab - 1); });
-        }).withHint("tab");
-        keys.add("x", "Close the current tab", [this] {
-            if (tabs_->tabCount() > 0) tabs_->closeTab(tabs_->currentTab());
-        }).noRepeat();
-        keys.add("gx", "Enter the number of a tab to close", [this] {
-            promptNumber(QStringLiteral("Close tab number"), 1, tabs_->tabCount(), QStringLiteral("tab number"),
-                [this](int tab) { tabs_->closeTab(tab - 1); });
-        }).withHint("close tab");
-        keys.add("X", "Reopen the last closed tab", [this] { tabs_->reopenClosedTab(); }).noRepeat();
-        keys.add("<S-Tab>", "Show or hide the tab bar", [this] { tabs_->toggleTabBar(); }).noRepeat();
+    keys.add("gs", "Restore the last session", [this] { tabs_.restoreLastSession(); }).withHint("restore");
+    for (int digit = 0; digit <= 9; ++digit) {
+        const int tab = digit == 0 ? 9 : digit - 1;
+        auto &binding = keys.add(QStringLiteral("<A-%1>").arg(digit), "Switch to tabs 1–10",
+            [this, tab] { tabs_.selectTab(tab); }).allowWhileEditing();
+        if (digit == 1) binding.shownAs("Alt+1–9, Alt+0");
+        else binding.hideFromHelp();
     }
+    keys.add("gt", "Enter a tab number", [this] {
+        promptNumber(QStringLiteral("Tab number"), 1, tabs_.tabCount(), QStringLiteral("tab number"),
+            [this](int tab) { tabs_.selectTab(tab - 1); });
+    }).withHint("tab");
+    keys.add("x", "Close the current tab", [this] {
+        if (tabs_.tabCount() > 0) tabs_.closeTab(tabs_.currentTab());
+    }).noRepeat();
+    keys.add("gx", "Enter the number of a tab to close", [this] {
+        promptNumber(QStringLiteral("Close tab number"), 1, tabs_.tabCount(), QStringLiteral("tab number"),
+            [this](int tab) { tabs_.closeTab(tab - 1); });
+    }).withHint("close tab");
+    keys.add("X", "Reopen the last closed tab", [this] { tabs_.reopenClosedTab(); }).noRepeat();
+    keys.add("<S-Tab>", "Show or hide the tab bar", [this] { tabs_.toggleTabBar(); }).noRepeat();
     keys.add("q", "Quit", [this] { window()->close(); }).noRepeat();
     keys.add("ZZ", "Save annotations and quit", [this] {
         if (saveAnnotations(true)) window()->close();
