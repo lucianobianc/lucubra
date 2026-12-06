@@ -61,6 +61,8 @@ Matches appear as they are found. In find mode <b>n/p</b> move to the next or pr
 Light follows the system theme for the interface and preserves original document colors.</li>
 <li><b>[/]</b> decrease/increase filter intensity by 10%, from original colors (0%) to the full filter (100%).
 Each filter remembers its setting. Light stays unchanged.</li>
+<li><b>Shift+[ / Shift+]</b> decrease/increase contrast. <b>Ctrl+[ / Ctrl+]</b> decrease/increase saturation.
+Both range from 0% to 200% in steps of 10%, with 100% neutral. Values are saved per filter and in sessions.</li>
 </ul>
 <h2>Bookmarks and annotations</h2>
 <ul>

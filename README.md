@@ -36,6 +36,7 @@ available continuations in the bottom bar. Enter confirms input and Esc cancels.
 | `1` / `2`, `r` / `R` | Single/double pages with cover alone, or rotate clockwise/counterclockwise. |
 | `t`, `T` | Cycle themes or select light, dark, sepia, or burgundy. Tab completes names. |
 | `[`, `]` | Decrease/increase filter intensity by 10% (0% original colors, 100% full filter). Saved per filter. |
+| `Shift+[` / `Shift+]`, `Ctrl+[` / `Ctrl+]` | Decrease/increase contrast or saturation (0–200%, 100% neutral). Saved per filter. |
 | `Alt+1`–`Alt+9`, `Alt+0`, `gt` | Switch tabs 1–10 or enter any tab number. |
 | `Shift+Tab`, `x`, `gx`, `Shift+X` | Toggle tab bar, close current/specified tab, or reopen the last closed tab. |
 | `Ctrl+C`, `Ctrl+S`, `Ctrl+Z` | Copy selection, save annotations, or undo an annotation change. |

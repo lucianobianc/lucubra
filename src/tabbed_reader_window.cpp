@@ -157,10 +157,12 @@ QVariantMap TabbedReaderWindow::readingState(const ReaderWindow *reader) const
     const auto pending = pendingTabs_.constFind(reader);
     if (pending != pendingTabs_.cend()) return pending.value();
     const auto *view = reader->view_;
-    QVariantList intensities;
+    QVariantList intensities, contrasts, saturations;
     for (int value : reader->filterIntensities_) intensities.append(value);
+    for (int value : reader->filterContrasts_) contrasts.append(value);
+    for (int value : reader->filterSaturations_) saturations.append(value);
     return {
-        {"filterIntensities", intensities},
+        {"filterIntensities", intensities}, {"filterContrasts", contrasts}, {"filterSaturations", saturations},
         {"path", reader->document_.path()}, {"page", reader->currentPage()},
         {"scrollPosition", QPoint(view->horizontalScrollBar()->value(), view->verticalScrollBar()->value())},
         {"theme", reader->readingTheme_}, {"zoom", reader->zoom_}, {"rotation", view->rotation()},
@@ -171,9 +173,14 @@ QVariantMap TabbedReaderWindow::readingState(const ReaderWindow *reader) const
 
 void TabbedReaderWindow::restoreReadingState(ReaderWindow *reader, const QVariantMap &tab)
 {
-    const auto intensities = tab.value("filterIntensities").toList();
-    for (int i = 1; i < intensities.size() && i < reader->filterIntensities_.size(); ++i)
-        reader->filterIntensities_[i] = qBound(0, intensities[i].toInt(), 100);
+    const auto restoreFilter = [&tab](const QString &key, QVector<int> &values, int maximum) {
+        const auto saved = tab.value(key).toList();
+        for (int i = 1; i < saved.size() && i < values.size(); ++i)
+            values[i] = qBound(0, saved[i].toInt(), maximum);
+    };
+    restoreFilter(QStringLiteral("filterIntensities"), reader->filterIntensities_, 100);
+    restoreFilter(QStringLiteral("filterContrasts"), reader->filterContrasts_, 200);
+    restoreFilter(QStringLiteral("filterSaturations"), reader->filterSaturations_, 200);
     reader->applyTheme(tab.value("theme", 0).toInt());
     reader->twoPageAction_->setChecked(tab.value("twoPages", false).toBool());
     reader->setZoom(tab.value("zoom", 1.0).toDouble());

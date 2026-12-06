@@ -133,7 +133,7 @@ void ReaderWindow::applyTheme(int index)
 {
     if (index < 0 || index > 3) return;
     readingTheme_ = index;
-    view_->setTheme(static_cast<PageCanvas::Theme>(index), filterIntensities_[index]);
+    view_->setTheme(static_cast<PageCanvas::Theme>(index), filterIntensities_[index], filterContrasts_[index], filterSaturations_[index]);
     const auto colors = themePalette();
     if (tabs_) tabs_->updateTheme(*this);
     setPalette(colors);
@@ -143,17 +143,24 @@ void ReaderWindow::applyTheme(int index)
     updateToolIcons(palette().color(QPalette::WindowText));
 }
 
-void ReaderWindow::adjustFilterIntensity(int amount)
+void ReaderWindow::adjustFilter(FilterControl control, int amount)
 {
     if (readingTheme_ == 0) {
         statusBar()->showMessage(QStringLiteral("Light uses original document colors. Choose a filter with t/T."), 3000);
         return;
     }
-    auto &intensity = filterIntensities_[readingTheme_];
-    intensity = qBound(0, intensity + amount, 100);
-    QSettings().setValue(QStringLiteral("filterIntensity/%1").arg(readingTheme_), intensity);
-    view_->setTheme(static_cast<PageCanvas::Theme>(readingTheme_), intensity);
-    statusBar()->showMessage(QStringLiteral("Filter intensity: %1% · [ decrease · ] increase").arg(intensity), 3000);
+    auto &values = control == FilterControl::Intensity ? filterIntensities_ :
+        control == FilterControl::Contrast ? filterContrasts_ : filterSaturations_;
+    const auto key = control == FilterControl::Intensity ? QStringLiteral("filterIntensity") :
+        control == FilterControl::Contrast ? QStringLiteral("filterContrast") : QStringLiteral("filterSaturation");
+    const auto label = control == FilterControl::Intensity ? QStringLiteral("Intensity") :
+        control == FilterControl::Contrast ? QStringLiteral("Contrast") : QStringLiteral("Saturation");
+    auto &value = values[readingTheme_];
+    value = qBound(0, value + amount, control == FilterControl::Intensity ? 100 : 200);
+    QSettings().setValue(QStringLiteral("%1/%2").arg(key).arg(readingTheme_), value);
+    view_->setTheme(static_cast<PageCanvas::Theme>(readingTheme_), filterIntensities_[readingTheme_],
+        filterContrasts_[readingTheme_], filterSaturations_[readingTheme_]);
+    statusBar()->showMessage(QStringLiteral("%1: %2%").arg(label).arg(value), 3000);
 }
 
 QPalette ReaderWindow::themePalette() const

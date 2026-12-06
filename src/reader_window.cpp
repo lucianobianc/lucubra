@@ -27,8 +27,11 @@ ReaderWindow::ReaderWindow(QWidget *parent) : ReaderWindow(parent, nullptr, true
 ReaderWindow::ReaderWindow(QWidget *parent, TabbedReaderWindow *tabs, bool showWelcome)
     : QMainWindow(parent), tabs_(tabs)
 {
-    for (int i = 1; i < filterIntensities_.size(); ++i)
+    for (int i = 1; i < filterIntensities_.size(); ++i) {
         filterIntensities_[i] = qBound(0, QSettings().value(QStringLiteral("filterIntensity/%1").arg(i), 100).toInt(), 100);
+        filterContrasts_[i] = qBound(0, QSettings().value(QStringLiteral("filterContrast/%1").arg(i), 100).toInt(), 200);
+        filterSaturations_[i] = qBound(0, QSettings().value(QStringLiteral("filterSaturation/%1").arg(i), 100).toInt(), 200);
+    }
     if (tabs_) setWindowFlags(Qt::Widget);
     setWindowTitle(QStringLiteral("Lucubra — Document reader"));
     resize(1100, 800);

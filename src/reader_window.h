@@ -43,7 +43,8 @@ private:
     void createWelcomePage();
     void showAnnotationTools(QPoint globalPosition);
     void applyTheme(int index);
-    void adjustFilterIntensity(int amount);
+    enum class FilterControl { Intensity, Contrast, Saturation };
+    void adjustFilter(FilterControl control, int amount);
     QPalette themePalette() const;
     void updateToolIcons(QColor foreground);
     void showRecentFiles();
@@ -108,6 +109,8 @@ private:
     QColor annotationColor_ = QColor("#e5b93f");
     int readingTheme_ = 0;
     QVector<int> filterIntensities_{100, 100, 100, 100};
+    QVector<int> filterContrasts_{100, 100, 100, 100};
+    QVector<int> filterSaturations_{100, 100, 100, 100};
     QLineEdit *entry_;
     Entry entryPurpose_ = Entry::None;
     int entryBookmarkId_ = 0;

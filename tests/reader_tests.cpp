@@ -509,7 +509,11 @@ private slots:
                     (original.green() + filtered.green() + 1) / 2, (original.blue() + filtered.blue() + 1) / 2));
             }
         }
-        const auto cleanup = qScopeGuard([] { QSettings().remove("filterIntensity"); });
+        const auto cleanup = qScopeGuard([] {
+            QSettings().remove("filterIntensity");
+            QSettings().remove("filterContrast");
+            QSettings().remove("filterSaturation");
+        });
         ReaderWindow window;
         activate(window);
         QVERIFY(window.openDocument(pdf_));
@@ -546,6 +550,82 @@ private slots:
         perform(reopened, "T light");
         QTest::keyClicks(reopened.findChild<DocumentView *>(), "[");
         QCOMPARE(reopened.findChild<DocumentView *>()->filterIntensity(), 100);
+    }
+    void filterContrastSaturationAndModifiers() {
+        QImage source(3, 1, QImage::Format_RGB32);
+        source.setPixelColor(0, 0, Qt::white);
+        source.setPixelColor(1, 0, Qt::black);
+        source.setPixelColor(2, 0, QColor(200, 100, 50));
+        const auto neutral = PageCanvas::applyTheme(source, PageCanvas::Theme::Burgundy);
+        const auto desaturated = PageCanvas::applyTheme(source, PageCanvas::Theme::Burgundy, {}, 100, 100, 0);
+        const auto flat = PageCanvas::applyTheme(source, PageCanvas::Theme::Burgundy, {}, 100, 0, 200);
+        const auto strong = PageCanvas::applyTheme(source, PageCanvas::Theme::Burgundy, {}, 100, 200, 100);
+        for (int x = 0; x < 3; ++x) {
+            const auto gray = desaturated.pixelColor(x, 0);
+            QCOMPARE(gray.red(), gray.green());
+            QCOMPARE(gray.green(), gray.blue());
+            QCOMPARE(flat.pixelColor(x, 0), QColor(128, 128, 128));
+        }
+        QVERIFY(strong.pixelColor(0, 0).red() < neutral.pixelColor(0, 0).red());
+        QVERIFY(strong.pixelColor(1, 0).red() > neutral.pixelColor(1, 0).red());
+        const auto saturated = PageCanvas::applyTheme(source, PageCanvas::Theme::Burgundy, {}, 100, 100, 200);
+        QVERIFY(saturated.pixelColor(0, 0).red() - saturated.pixelColor(0, 0).green() >
+            neutral.pixelColor(0, 0).red() - neutral.pixelColor(0, 0).green());
+        const auto cleanup = qScopeGuard([] {
+            QSettings().remove("filterContrast");
+            QSettings().remove("filterSaturation");
+        });
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        perform(window, "T burgundy");
+        auto *view = window.findChild<DocumentView *>();
+        const auto originalKey = view->pageCanvas(0)->originalImage().cacheKey();
+        QSignalSpy rendered(view->findChild<PageRenderer *>(), &PageRenderer::finished);
+        QTest::keyClick(view, Qt::Key_BracketRight, Qt::ShiftModifier);
+        QTest::keyClicks(view, "{}"); // Shifted symbols delivered directly by some platforms.
+        QCOMPARE(view->filterContrast(), 110);
+        QTest::keyClick(view, Qt::Key_BracketLeft, Qt::ControlModifier);
+        QKeyEvent controlBracket(QEvent::KeyPress, Qt::Key_BracketRight, Qt::ControlModifier, QString(QChar(0x1d)));
+        QApplication::sendEvent(view, &controlBracket);
+        QCOMPARE(view->filterSaturation(), 100);
+        QTest::keyClick(view, Qt::Key_BracketLeft, Qt::ControlModifier);
+        QCOMPARE(view->filterSaturation(), 90);
+        QCOMPARE(view->filterIntensity(), 100);
+        waitForRendering(view);
+        QCOMPARE(view->pageCanvas(0)->originalImage().cacheKey(), originalKey);
+        QVERIFY(!rendered.isEmpty());
+        const auto result = rendered.last();
+        QCOMPARE(qvariant_cast<QImage>(result[3]), PageCanvas::applyTheme(qvariant_cast<QImage>(result[2]),
+            PageCanvas::Theme::Burgundy, {}, 100, 110, 90));
+        perform(window, "T dark");
+        QCOMPARE(view->filterContrast(), 100);
+        QCOMPARE(view->filterSaturation(), 100);
+        perform(window, "T burgundy");
+        QCOMPARE(view->filterContrast(), 110);
+        QCOMPARE(view->filterSaturation(), 90);
+        QTest::keyClicks(view, "b");
+        auto *title = window.findChild<QLineEdit *>("bookmarkTitle");
+        QTest::keyClicks(title, "[]{}");
+        QCOMPARE(title->text(), QString("[]{}"));
+        QCOMPARE(view->filterContrast(), 110);
+        QCOMPARE(view->filterIntensity(), 100);
+        QTest::keyClick(title, Qt::Key_Escape);
+        for (int i = 0; i < 30; ++i) {
+            QTest::keyClick(view, Qt::Key_BracketLeft, Qt::ShiftModifier);
+            QTest::keyClick(view, Qt::Key_BracketRight, Qt::ControlModifier);
+        }
+        QCOMPARE(view->filterContrast(), 0);
+        QCOMPARE(view->filterSaturation(), 200);
+        QTest::keyClick(view, Qt::Key_BracketRight, Qt::ShiftModifier);
+        QTest::keyClick(view, Qt::Key_BracketLeft, Qt::ControlModifier);
+        waitForRendering(view);
+        ReaderWindow reopened;
+        activate(reopened);
+        QVERIFY(reopened.openDocument(pdf_));
+        perform(reopened, "T burgundy");
+        QCOMPARE(reopened.findChild<DocumentView *>()->filterContrast(), 10);
+        QCOMPARE(reopened.findChild<DocumentView *>()->filterSaturation(), 190);
     }
     void drawTextAndEraseHitTesting() {
         PageCanvas canvas;
@@ -1370,7 +1450,11 @@ private slots:
         QVERIFY(list->isVisible());
     }
     void restoreLastSessionWithViewSettings() {
-        const auto cleanup = qScopeGuard([] { QSettings().remove("filterIntensity"); });
+        const auto cleanup = qScopeGuard([] {
+            QSettings().remove("filterIntensity");
+            QSettings().remove("filterContrast");
+            QSettings().remove("filterSaturation");
+        });
         QSettings().remove("lastSession");
         const auto second = directory_.filePath("session-second.pdf");
         QVERIFY(QFile::copy(pdf_, second));
@@ -1387,6 +1471,8 @@ private slots:
             auto *reader = qobject_cast<ReaderWindow *>(stack->currentWidget());
             perform(*reader, "T burgundy");
             QTest::keyClicks(reader->findChild<DocumentView *>(), "[[");
+            QTest::keyClick(reader->findChild<DocumentView *>(), Qt::Key_BracketRight, Qt::ShiftModifier);
+            QTest::keyClick(reader->findChild<DocumentView *>(), Qt::Key_BracketLeft, Qt::ControlModifier);
             perform(*reader, "2");
             perform(*reader, "r");
             perform(*reader, "gp 2");
@@ -1397,7 +1483,9 @@ private slots:
             savedPageSize = view->pageCanvas(1)->size();
             QVERIFY(window.close());
         }
-        QSettings().remove("filterIntensity"); // Restore the saved tab value, independently of global defaults.
+        QSettings().remove("filterIntensity"); // Restore saved tab values independently of global defaults.
+        QSettings().remove("filterContrast");
+        QSettings().remove("filterSaturation");
         TabbedReaderWindow window;
         window.show();
         window.activateWindow();
@@ -1418,6 +1506,8 @@ private slots:
         QVERIFY(action(*reader, "Two-page view")->isChecked());
         QCOMPARE(reader->readingTheme(), 3);
         QCOMPARE(reader->findChild<DocumentView *>()->filterIntensity(), 80);
+        QCOMPARE(reader->findChild<DocumentView *>()->filterContrast(), 110);
+        QCOMPARE(reader->findChild<DocumentView *>()->filterSaturation(), 90);
         QVERIFY(view->pageCanvas(1)->width() > view->pageCanvas(1)->height());
         QCOMPARE(view->pageCanvas(1)->size(), savedPageSize);
         QCOMPARE(view->verticalScrollBar()->value(), savedScroll);

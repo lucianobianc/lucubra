@@ -27,8 +27,10 @@ public:
     void restorePosition(int page, QPoint scrollPosition);
     QPointF bookmarkPosition(int page) const;
     void goToBookmark(int page, QPointF position);
-    void setTheme(PageCanvas::Theme theme, int intensity = 100);
+    void setTheme(PageCanvas::Theme theme, int intensity = 100, int contrast = 100, int saturation = 100);
     int filterIntensity() const { return intensity_; }
+    int filterContrast() const { return contrast_; }
+    int filterSaturation() const { return saturation_; }
     void setTool(PageCanvas::Tool tool);
     void setColor(QColor color);
     void setPenWidth(double width);
@@ -77,6 +79,8 @@ private:
         QSize size;
         PageCanvas::Theme theme;
         int intensity;
+        int contrast;
+        int saturation;
     };
     QVector<PageRow> rows_;
     QHash<int, RenderState> rendered_;
@@ -84,6 +88,8 @@ private:
     PageRenderer renderer_;
     int pendingPage_ = -1;
     int pendingIntensity_ = 100;
+    int pendingContrast_ = 100;
+    int pendingSaturation_ = 100;
     QSize pendingSize_;
     PageCanvas::Theme pendingTheme_ = PageCanvas::Theme::Light;
     void updateCurrentPage();
@@ -97,6 +103,8 @@ private:
     QVector<Annotation> marks_;
     QTimer renderTimer_;
     int intensity_ = 100;
+    int contrast_ = 100;
+    int saturation_ = 100;
     double zoom_ = 1;
     int quarterTurns_ = 0;
     PageCanvas::Theme theme_ = PageCanvas::Theme::Light;

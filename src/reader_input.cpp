@@ -165,6 +165,17 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
         completeEntry();
         return true;
     }
+    // Shift may report braces; Ctrl may report a control character instead of text.
+    const bool leftBracket = key->key() == Qt::Key_BracketLeft || key->key() == Qt::Key_BraceLeft || text == "[" || text == "{";
+    const bool rightBracket = key->key() == Qt::Key_BracketRight || key->key() == Qt::Key_BraceRight || text == "]" || text == "}";
+    if (!editing && pendingPrefix_.isNull() && (leftBracket || rightBracket) &&
+        (modifiers == Qt::NoModifier || modifiers == Qt::ShiftModifier || modifiers == Qt::ControlModifier)) {
+        const auto control = modifiers == Qt::ControlModifier ? FilterControl::Saturation :
+            (modifiers == Qt::ShiftModifier || key->key() == Qt::Key_BraceLeft || key->key() == Qt::Key_BraceRight)
+                ? FilterControl::Contrast : FilterControl::Intensity;
+        adjustFilter(control, leftBracket ? -10 : 10);
+        return true;
+    }
     if (editing || modified) return false;
     if (!pendingPrefix_.isNull() && key->key() != Qt::Key_Shift) {
         if (key->isAutoRepeat()) return true;
@@ -236,8 +247,6 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
     else if (text == "u") scrollVertical(-scroll_->viewport()->height() / 2);
     else if (text == "h") scroll_->horizontalScrollBar()->setValue(scroll_->horizontalScrollBar()->value() - 48);
     else if (text == "l") scroll_->horizontalScrollBar()->setValue(scroll_->horizontalScrollBar()->value() + 48);
-    else if (text == "[") adjustFilterIntensity(-10);
-    else if (text == "]") adjustFilterIntensity(10);
     else if (text == "+" || text == "=") setZoom(zoom_ + DocumentView::ZoomStep);
     else if (text == "-") setZoom(zoom_ - DocumentView::ZoomStep);
     else if (text == "1" || text == "2") twoPageAction_->setChecked(text == "2");
