@@ -1,4 +1,5 @@
 #include "reader_window.h"
+#include "link_hints.h"
 #include "prompt_bar.h"
 #include "reader_panels.h"
 #include "reader_search.h"
@@ -61,6 +62,11 @@ ReaderWindow::ReaderWindow(TabbedReaderWindow &tabs, QWidget *parent, bool showW
         else focusReader();
     });
     search_ = new ReaderSearch(document_, view_, statusBar());
+    hints_ = new LinkHints(view_);
+    connect(hints_, &LinkHints::linkChosen, view_, &DocumentView::followLink);
+    // Hints mark positions on screen, so any scrolling makes them wrong.
+    connect(view_->verticalScrollBar(), &QScrollBar::valueChanged, hints_, &LinkHints::cancel);
+    connect(view_->horizontalScrollBar(), &QScrollBar::valueChanged, hints_, &LinkHints::cancel);
     position_ = new QLabel(QStringLiteral("Open a document with o · ? for help"), this);
     statusBar()->addPermanentWidget(position_);
 
@@ -206,13 +212,13 @@ ReadingState ReaderWindow::readingState() const
     state.twoPages = twoPageAction_->isChecked();
     state.outlineVisible = !outline_->isHidden();
     state.bookmarksVisible = !bookmarks_->isHidden();
-    state.filters = filters_;
+    state.marks = marks_;
     return state;
 }
 
 void ReaderWindow::restoreReadingState(const ReadingState &state)
 {
-    filters_ = state.filters.value_or(ThemeFilters{});
+    marks_ = state.marks;
     applyTheme(state.theme);
     twoPageAction_->setChecked(state.twoPages);
     setZoom(state.zoom);

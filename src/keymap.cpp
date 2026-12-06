@@ -2,6 +2,8 @@
 #include <QKeyEvent>
 
 namespace {
+constexpr int MaximumCountDigits = 4; // Up to 9999, enough for any page or tab.
+
 QString namedKey(int key)
 {
     switch (key) {
@@ -10,6 +12,7 @@ QString namedKey(int key)
     case Qt::Key_Return:
     case Qt::Key_Enter: return QStringLiteral("CR");
     case Qt::Key_Escape: return QStringLiteral("Esc");
+    case Qt::Key_Backspace: return QStringLiteral("BS");
     default: return {};
     }
 }
@@ -100,6 +103,11 @@ QString keyLabel(const QString &keys)
 
 Keymap::Binding &Keymap::add(const QString &keys, const QString &description, std::function<void()> action)
 {
+    return addCounted(keys, description, [action = std::move(action)](int) { action(); });
+}
+
+Keymap::Binding &Keymap::addCounted(const QString &keys, const QString &description, std::function<void(int count)> action)
+{
     Binding binding;
     binding.sequence = splitKeys(keys);
     binding.section = section_;
@@ -116,9 +124,16 @@ Keymap::Press Keymap::press(const QString &key, const Context &context)
         for (const auto &binding : bindings_) {
             if (binding.worksWhileEditing && binding.sequence == QStringList{key} &&
                     (!binding.needsDocument || context.hasDocument))
-                return {Result::Handled, binding.action};
+                return {Result::Handled, [action = binding.action] { action(0); }};
         }
         return {Result::Unbound, {}};
+    }
+
+    // Digits before a sequence form a count; 0 only continues one.
+    const bool digit = key.size() == 1 && key[0].isDigit() && (key != "0" || !count_.isEmpty());
+    if (digit && pending_.isEmpty()) {
+        if (!context.autoRepeat && count_.size() < MaximumCountDigits) count_ += key;
+        return {Result::Pending, {}};
     }
 
     const auto sequence = pending_ + QStringList{key};
@@ -132,26 +147,41 @@ Keymap::Press Keymap::press(const QString &key, const Context &context)
     // A held key never builds a sequence.
     if (context.autoRepeat && (isPending() || longer)) return {Result::Handled, {}};
     const bool wasPending = isPending();
-    pending_.clear();
     if (exact) {
+        const int count = count_.toInt();
+        cancel();
         if (context.autoRepeat && !exact->repeats) return {Result::Handled, {}};
-        return {Result::Handled, exact->action};
+        return {Result::Handled, [action = exact->action, count] { action(count); }};
     }
     if (longer) {
         pending_ = sequence;
         return {Result::Pending, {}};
     }
+    cancel();
     return {wasPending ? Result::Invalid : Result::Unbound, {}};
 }
 
 QString Keymap::pendingHint() const
 {
-    QStringList continuations;
+    if (pending_.isEmpty()) return count_ + QStringLiteral(": count for the next command · Esc cancel");
+    // Neighboring continuations with the same text are shown as a range, such as "a–z mark".
+    struct Continuation {
+        QString first, last, text;
+    };
+    QVector<Continuation> continuations;
     for (const auto &binding : bindings_) {
         if (!startsWith(binding.sequence, pending_)) continue;
         const auto rest = binding.sequence.mid(pending_.size()).join(QString{});
-        continuations.append(rest + ' ' + (binding.hint.isEmpty() ? binding.description : binding.hint));
+        const auto text = binding.hint.isEmpty() ? binding.description : binding.hint;
+        if (!continuations.isEmpty() && continuations.last().text == text) continuations.last().last = rest;
+        else continuations.append({rest, rest, text});
     }
-    continuations.append(QStringLiteral("Esc cancel"));
-    return pendingKeys() + QStringLiteral(": ") + continuations.join(QStringLiteral(" · "));
+    QStringList parts;
+    for (const auto &continuation : continuations) {
+        const auto keys = continuation.first == continuation.last ? continuation.first
+            : continuation.first + QChar(0x2013) + continuation.last;
+        parts.append(keys + ' ' + continuation.text);
+    }
+    parts.append(QStringLiteral("Esc cancel"));
+    return pendingKeys() + QStringLiteral(": ") + parts.join(QStringLiteral(" · "));
 }

@@ -1,4 +1,5 @@
 #include "reader_window.h"
+#include "link_hints.h"
 #include "prompt_bar.h"
 #include "reader_panels.h"
 #include "reader_popups.h"
@@ -29,12 +30,22 @@ bool ReaderWindow::handleKey(QObject *receiver, QKeyEvent *key)
     const bool editing = qobject_cast<QLineEdit *>(receiver) || qobject_cast<QLineEdit *>(focus) ||
         (textEdit && !textEdit->isReadOnly());
     const auto name = keyName(*key);
+    // As in Vi, Ctrl+[ is Esc everywhere, including fields, lists and dialogs.
+    if (name == "<C-[>") {
+        QKeyEvent escapeKey(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QApplication::sendEvent(focus ? static_cast<QObject *>(focus) : receiver, &escapeKey);
+        return true;
+    }
     const bool escape = key->key() == Qt::Key_Escape;
     if (auto *popup = QApplication::activePopupWidget())
         return handlePopupKey(popup, name, escape, editing, key->isAutoRepeat());
     if (auto *dialog = QApplication::activeModalWidget())
         return dialog->parentWidget() == this && handleDialogKey(dialog, name, escape, editing);
     if (!window()->isActiveWindow() || !tabs_.isCurrent(this)) return false;
+    if (hints_->isActive()) {
+        if (!name.isEmpty()) hints_->handleKey(name);
+        return !name.isEmpty();
+    }
     if (escape) return handleEscape();
     if (name.isEmpty()) return false; // A modifier alone, which must not end a sequence.
 

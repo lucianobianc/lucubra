@@ -35,7 +35,7 @@ DocumentView::DocumentView(QWidget *parent)
                 } else {
                     pageCanvas(page)->setRenderedImages(std::move(original), std::move(display), theme);
                     pageCanvas(page)->setLinks(std::move(links));
-                    rendered_.insert(page, {pendingSize_, theme, pendingIntensity_, pendingContrast_, pendingSaturation_});
+                    rendered_.insert(page, {pendingSize_, theme});
                 }
             }
             updateVisiblePages();
@@ -331,8 +331,7 @@ void DocumentView::updateVisiblePages()
         } else ++entry;
     }
     if (pendingPage_ >= 0) {
-        if (pendingPage_ < first || pendingPage_ > last || pendingTheme_ != theme_ || pendingIntensity_ != intensity_ ||
-            pendingContrast_ != contrast_ || pendingSaturation_ != saturation_ ||
+        if (pendingPage_ < first || pendingPage_ > last || pendingTheme_ != theme_ ||
             pendingSize_ != Document::rasterSize(pageSizes_[pendingPage_], zoom_))
             renderer_.cancel();
         return;
@@ -345,18 +344,14 @@ void DocumentView::updateVisiblePages()
         const QSize size = Document::rasterSize(pageSizes_[page], zoom_);
         const auto cached = rendered_.constFind(page);
         if (failedPages_.contains(page) ||
-            (cached != rendered_.cend() && cached->size == size && cached->theme == theme_ && cached->intensity == intensity_ &&
-                cached->contrast == contrast_ && cached->saturation == saturation_))
+            (cached != rendered_.cend() && cached->size == size && cached->theme == theme_))
             continue;
         QImage original;
         if (cached != rendered_.cend() && cached->size == size) original = pages_[page]->originalImage();
         pendingPage_ = page;
         pendingSize_ = size;
         pendingTheme_ = theme_;
-        pendingIntensity_ = intensity_;
-        pendingContrast_ = contrast_;
-        pendingSaturation_ = saturation_;
-        renderer_.request(page, zoom_, theme_, std::move(original), pages_[page]->links(), intensity_, contrast_, saturation_);
+        renderer_.request(page, zoom_, theme_, std::move(original), pages_[page]->links());
         return;
     }
 }
@@ -416,16 +411,10 @@ bool DocumentView::eventFilter(QObject *watched, QEvent *event)
     return QScrollArea::eventFilter(watched, event);
 }
 
-void DocumentView::setTheme(PageCanvas::Theme theme, int intensity, int contrast, int saturation)
+void DocumentView::setTheme(PageCanvas::Theme theme)
 {
-    intensity = qBound(0, intensity, 100);
-    contrast = qBound(0, contrast, 200);
-    saturation = qBound(0, saturation, 200);
-    if (theme_ == theme && intensity_ == intensity && contrast_ == contrast && saturation_ == saturation) return;
+    if (theme_ == theme) return;
     theme_ = theme;
-    intensity_ = intensity;
-    contrast_ = contrast;
-    saturation_ = saturation;
     failedPages_.clear();
     updateVisiblePages();
 }

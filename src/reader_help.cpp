@@ -9,15 +9,18 @@ namespace {
 const auto ContextHelp = QStringLiteral(R"(
 <h2>In lists, fields and the toolbox</h2>
 <ul>
-<li>Keys in sequences such as <b>gp</b> are pressed one after another. The bottom bar shows what may follow.
-<b>Esc</b> cancels the innermost interaction first.</li>
+<li>Keys in sequences such as <b>gg</b> are pressed one after another. The bottom bar shows what may follow.
+A number typed first is a count: <b>5j</b> scrolls five steps, <b>42G</b> goes to page 42 and <b>3gt</b> to tab 3.
+<b>Esc</b> or <b>Ctrl+[</b> cancels the innermost interaction first.</li>
 <li>Fields in the bottom bar take any text. <b>Enter</b> confirms, <b>Esc</b> cancels,
 and <b>Tab</b> completes paths and theme names.</li>
-<li>In recent documents and links, use <b>j/k</b>, <b>Enter</b> or <b>1–9</b>. For larger numbers press <b>g</b>,
+<li>With link hints shown, type a hint to follow its link. <b>Backspace</b> takes back a letter and <b>Esc</b> hides the hints.</li>
+<li>In recent documents, use <b>j/k</b>, <b>Enter</b> or <b>1–9</b>. For larger numbers press <b>g</b>,
 enter a number, then <b>Enter</b>. On the start screen <b>0</b> restores the last session.
-<b>x</b> closes these lists.</li>
+<b>x</b> closes the list.</li>
 <li>In a focused panel, <b>j/k</b> move, <b>h/l</b> collapse or expand the outline, and <b>Enter</b> jumps.
 In bookmarks, <b>r</b> renames and <b>d</b> deletes. <b>Esc</b> returns to the document and <b>x</b> hides the panel.</li>
+<li>Marks set with <b>m</b> stay with the tab, including in saved sessions and reopened tabs.</li>
 <li>In the annotation toolbox, <b>hjkl</b> and <b>Enter</b> choose a tool and <b>x/Esc</b> close it.
 Select text and choose <b>Highlight</b> to mark it, or drag with Highlight to mark a rectangle.
 <b>Esc</b> while reading returns to navigation.</li>

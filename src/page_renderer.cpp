@@ -41,11 +41,11 @@ void PageRenderer::setDocument(const QString &path)
     session_->path = path;
 }
 
-void PageRenderer::request(int page, double zoom, PageCanvas::Theme theme, QImage original, QVector<DocumentLink> links, int intensity, int contrast, int saturation)
+void PageRenderer::request(int page, double zoom, PageCanvas::Theme theme, QImage original, QVector<DocumentLink> links)
 {
     const auto generation = generation_.load();
     const auto session = session_;
-    pool_.start(QRunnable::create([this, session, generation, page, zoom, theme, intensity, contrast, saturation, original = std::move(original), links = std::move(links)]() mutable {
+    pool_.start(QRunnable::create([this, session, generation, page, zoom, theme, original = std::move(original), links = std::move(links)]() mutable {
         const Cancellation cancellation{generation_, generation};
         QImage display;
         if (!cancellation.cancelled()) {
@@ -59,7 +59,7 @@ void PageRenderer::request(int page, double zoom, PageCanvas::Theme theme, QImag
                 }
             }
             if (!cancellation.cancelled())
-                display = PageCanvas::applyTheme(original, theme, [&cancellation] { return cancellation.cancelled(); }, intensity, contrast, saturation);
+                display = PageCanvas::applyTheme(original, theme, [&cancellation] { return cancellation.cancelled(); });
         }
         QMetaObject::invokeMethod(this,
             [this, generation, page, theme, original = std::move(original), display = std::move(display), links = std::move(links)] {

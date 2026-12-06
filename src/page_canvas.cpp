@@ -58,34 +58,21 @@ void PageCanvas::releaseImage()
     update();
 }
 
-QImage PageCanvas::applyTheme(const QImage &source, Theme theme, const std::function<bool()> &shouldAbort, int intensity, int contrast, int saturation)
+QImage PageCanvas::applyTheme(const QImage &source, Theme theme, const std::function<bool()> &shouldAbort)
 {
     if (source.isNull()) return {};
     auto result = source.convertToFormat(QImage::Format_RGB32);
-    intensity = qBound(0, intensity, 100);
-    contrast = qBound(0, contrast, 200);
-    saturation = qBound(0, saturation, 200);
-    if (theme == Theme::Light || (intensity == 0 && contrast == 100 && saturation == 100)) return result;
+    if (theme == Theme::Light) return result;
     const QColor paper = theme == Theme::Dark ? QColor("#202329") :
         theme == Theme::Sepia ? QColor("#ead9b5") : QColor("#301b29");
     const QColor ink = theme == Theme::Dark ? QColor("#dadde3") :
         theme == Theme::Sepia ? QColor("#463627") : QColor("#e4bcc5");
-    const auto mappedColor = [&paper, &ink, intensity, contrast, saturation](int red, int green, int blue) {
+    // Lightness picks a color between the theme's ink (black) and paper (white).
+    const auto mappedColor = [&paper, &ink](int red, int green, int blue) {
         const double light = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
-        const auto blend = [intensity, light](int original, int paperChannel, int inkChannel) {
-            const int filtered = qRound(inkChannel + light * (paperChannel - inkChannel));
-            return (original * (100 - intensity) + filtered * intensity + 50) / 100;
-        };
-        const int r = blend(red, paper.red(), ink.red());
-        const int g = blend(green, paper.green(), ink.green());
-        const int b = blend(blue, paper.blue(), ink.blue());
-        if (contrast == 100 && saturation == 100) return qRgb(r, g, b);
-        const double luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        const auto adjust = [luminance, contrast, saturation](int channel) {
-            const double saturated = luminance + (channel - luminance) * saturation / 100.0;
-            return qBound(0, qRound(128 + (saturated - 128) * contrast / 100.0), 255);
-        };
-        return qRgb(adjust(r), adjust(g), adjust(b));
+        return qRgb(qRound(ink.red() + light * (paper.red() - ink.red())),
+            qRound(ink.green() + light * (paper.green() - ink.green())),
+            qRound(ink.blue() + light * (paper.blue() - ink.blue())));
     };
     std::array<QRgb, 256> grayColors;
     for (int i = 0; i < 256; ++i) grayColors[i] = mappedColor(i, i, i);

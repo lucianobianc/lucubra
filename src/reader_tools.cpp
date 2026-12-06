@@ -127,9 +127,9 @@ void ReaderWindow::showAnnotationTools(QPoint globalPosition)
 
 void ReaderWindow::applyTheme(int index)
 {
-    if (index < 0 || index >= int(filters_.size())) return;
+    if (index < 0 || index >= ThemeCount) return;
     readingTheme_ = index;
-    applyFilters();
+    view_->setTheme(static_cast<PageCanvas::Theme>(index));
     const auto colors = themePalette();
     tabs_.updateTheme(*this);
     setPalette(colors);
@@ -137,29 +137,6 @@ void ReaderWindow::applyTheme(int index)
     view_->viewport()->setPalette(colors);
     updateOutlineHighlight();
     updateToolIcons(palette().color(QPalette::WindowText));
-}
-
-void ReaderWindow::applyFilters()
-{
-    const auto &filter = filters_[readingTheme_];
-    view_->setTheme(static_cast<PageCanvas::Theme>(readingTheme_), filter.intensity, filter.contrast, filter.saturation);
-}
-
-void ReaderWindow::adjustFilter(FilterControl control, int amount)
-{
-    if (readingTheme_ == 0) {
-        statusBar()->showMessage(QStringLiteral("Light uses original document colors. Choose a filter with t/T."), 3000);
-        return;
-    }
-    auto &filter = filters_[readingTheme_];
-    int &value = control == FilterControl::Intensity ? filter.intensity :
-        control == FilterControl::Contrast ? filter.contrast : filter.saturation;
-    value += amount;
-    filter = filter.bounded();
-    applyFilters();
-    const auto label = control == FilterControl::Intensity ? QStringLiteral("Intensity") :
-        control == FilterControl::Contrast ? QStringLiteral("Contrast") : QStringLiteral("Saturation");
-    statusBar()->showMessage(QStringLiteral("%1: %2%").arg(label).arg(value), 3000);
 }
 
 QPalette ReaderWindow::themePalette() const

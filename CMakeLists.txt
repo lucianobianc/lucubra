@@ -44,6 +44,7 @@ add_library(reader_core
   src/icons.cpp
   src/keymap.cpp
   src/prompt_bar.cpp
+  src/link_hints.cpp
   src/reading_state.cpp
   src/reader_panels.cpp
   src/reader_window.cpp

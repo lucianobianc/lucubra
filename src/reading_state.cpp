@@ -1,30 +1,14 @@
 #include "reading_state.h"
-#include <QVariantList>
 
 namespace {
-// Session keys holding one value per theme.
-constexpr auto IntensitiesKey = "filterIntensities";
-constexpr auto ContrastsKey = "filterContrasts";
-constexpr auto SaturationsKey = "filterSaturations";
-
-QVariantList perTheme(const ThemeFilters &filters, int FilterSettings::*value)
+// Marks are stored as {"a": [page, x, y]}.
+QVariantMap savedMarks(const QMap<QChar, Mark> &marks)
 {
-    QVariantList values;
-    for (const auto &filter : filters) values.append(filter.*value);
-    return values;
+    QVariantMap saved;
+    for (auto mark = marks.cbegin(); mark != marks.cend(); ++mark)
+        saved.insert(mark.key(), QVariantList{mark->page, mark->position.x(), mark->position.y()});
+    return saved;
 }
-
-void readPerTheme(const QVariantMap &map, const char *key, ThemeFilters &filters, int FilterSettings::*value)
-{
-    const auto values = map.value(QLatin1String(key)).toList();
-    for (int theme = 1; theme < values.size() && theme < int(filters.size()); ++theme)
-        filters[theme].*value = values[theme].toInt();
-}
-}
-
-FilterSettings FilterSettings::bounded() const
-{
-    return {qBound(0, intensity, 100), qBound(0, contrast, 200), qBound(0, saturation, 200)};
 }
 
 QVariantMap ReadingState::toVariant() const
@@ -34,11 +18,7 @@ QVariantMap ReadingState::toVariant() const
         {"theme", theme}, {"zoom", zoom}, {"rotation", rotation}, {"twoPages", twoPages},
         {"outlineVisible", outlineVisible}, {"bookmarksVisible", bookmarksVisible},
     };
-    if (filters) {
-        map.insert(IntensitiesKey, perTheme(*filters, &FilterSettings::intensity));
-        map.insert(ContrastsKey, perTheme(*filters, &FilterSettings::contrast));
-        map.insert(SaturationsKey, perTheme(*filters, &FilterSettings::saturation));
-    }
+    if (!marks.isEmpty()) map.insert("marks", savedMarks(marks));
     return map;
 }
 
@@ -54,14 +34,11 @@ ReadingState ReadingState::fromVariant(const QVariantMap &map)
     state.twoPages = map.value("twoPages", false).toBool();
     state.outlineVisible = map.value("outlineVisible", true).toBool();
     state.bookmarksVisible = map.value("bookmarksVisible", false).toBool();
-    if (map.contains(IntensitiesKey) || map.contains(ContrastsKey) || map.contains(SaturationsKey)) {
-        // Older sessions record only some of the filters; the others keep their defaults.
-        ThemeFilters filters;
-        readPerTheme(map, IntensitiesKey, filters, &FilterSettings::intensity);
-        readPerTheme(map, ContrastsKey, filters, &FilterSettings::contrast);
-        readPerTheme(map, SaturationsKey, filters, &FilterSettings::saturation);
-        for (auto &filter : filters) filter = filter.bounded();
-        state.filters = filters;
+    const auto marks = map.value("marks").toMap();
+    for (auto mark = marks.cbegin(); mark != marks.cend(); ++mark) {
+        const auto values = mark.value().toList();
+        if (mark.key().size() != 1 || values.size() != 3) continue;
+        state.marks.insert(mark.key().front(), {values[0].toInt(), {values[1].toDouble(), values[2].toDouble()}});
     }
     return state;
 }

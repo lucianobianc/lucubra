@@ -17,31 +17,32 @@ AppImage executable and run it.
 
 ## Use
 
-Keys in sequences such as `gp` are pressed one after another. Prefixes show their
-available continuations in the bottom bar. Enter confirms input and Esc cancels.
+Keys in sequences such as `gg` are pressed one after another. Prefixes show their
+available continuations in the bottom bar. A number typed first is a count: `5j`
+scrolls five steps, `42G` goes to page 42 and `3gt` to tab 3. Enter confirms input,
+and Esc or `Ctrl+[` cancels.
 
 | Keys | Action |
 | --- | --- |
 | `o` | Enter a document path. Tab completes files and folders. |
 | `gr`, `gs`, `0` on the start screen | Recent files, restore session, or restore from the start screen. In recents use j/k, Enter, 1–9, or g followed by a number and Enter. |
 | `h` / `j` / `k` / `l`, `d` / `u` | Scroll smoothly, or move half a screen down/up. Hold `hjkl` to keep scrolling. |
-| `Space` / `Shift+Space`, `gg` / `G`, `gp` | Next/previous page (or pair of pages in two-page view), first/end, or enter a page number. |
-| `J` / `K`, `H` / `L`, `gc` | Next/previous section, previous/next chapter, or enter a chapter number. |
-| `gl`, `''` | Choose a link on the current page or return to the position before the last jump. |
-| `/`, then `n` / `p` | Find text, then next/previous match. |
-| `Tab`, `Ctrl+Tab`, `fo`, `fb` | Toggle outline/bookmarks or focus their lists. Esc returns to the document, x hides the focused panel. |
-| `b`, `gb`, `Ctrl+1`–`Ctrl+9`, `Ctrl+0` | Enter an optional bookmark title, enter a bookmark number, or jump to bookmarks 1–10. |
+| `Space` / `Shift+Space`, `gg` / `G` | Next/previous page (or pair of pages in two-page view), or first page/end. With a count, `gg` and `G` go to that page. |
+| `J` / `K`, `H` / `L` | Next/previous section, or previous/next chapter. |
+| `f`, `''` | Show link hints and type one to follow its link, or return to the position before the last jump. |
+| `m` + letter, `'` + letter | Mark the position with a letter, or return to it. Marks stay with the tab. |
+| `/`, then `n` / `N` | Find text, then next/previous match. |
+| `Tab`, `B` | Show and focus the outline or bookmarks, or hide them when focused. Esc returns to the document and keeps the panel open. |
+| `b`, `Ctrl+1`–`Ctrl+9`, `Ctrl+0` | Enter an optional bookmark title, or jump to bookmarks 1–10. |
 | `r` / `d` in bookmarks | Rename/delete the selected bookmark. |
 | `+` / `-`, Ctrl + mouse wheel, `z` | Zoom or enter a percentage (50–600%). |
-| `1` / `2`, `r` / `R` | Single/double pages with cover alone, or rotate clockwise/counterclockwise. |
+| `s`, `r` / `R` | Switch between single and double pages with cover alone, or rotate clockwise/counterclockwise. |
 | `t`, `T` | Cycle themes or select light, dark, sepia, or burgundy. Tab completes names. |
-| `[`, `]` | Decrease/increase filter intensity by 10% (0% original colors, 100% full filter). Each tab keeps its own values per theme; new tabs start at the defaults. |
-| `Shift+[` / `Shift+]`, `Ctrl+[` / `Ctrl+]` | Decrease/increase contrast or saturation (0–200%, 100% neutral). Kept per tab and theme, like intensity. |
-| `Alt+1`–`Alt+9`, `Alt+0`, `gt` | Switch tabs 1–10 or enter any tab number. |
-| `Shift+Tab`, `x`, `gx`, `Shift+X` | Toggle tab bar, close current/specified tab, or reopen the last closed tab. |
+| `Alt+1`–`Alt+9`, `Alt+0`, `gt` / `gT` | Switch to tabs 1–10, or to the next/previous tab. |
+| `Shift+Tab`, `x`, `Shift+X` | Toggle tab bar, close the current tab (`3x` closes tab 3), or reopen the last closed tab. |
 | `Ctrl+C`, `Ctrl+S`, `Ctrl+Z` | Copy selection, save annotations, or undo an annotation change. |
 | Right-click, `a`, `?` | Open the toolbox or show the full shortcut guide. |
-| `q`, `ZZ` | Quit, or save and quit. |
+| `qq`, `ZZ` | Quit, or save and quit. |
 
 Annotations are saved alongside the document in a `.lucubra.json` file. Existing
 Nightreader annotations and recent files are carried over.

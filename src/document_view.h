@@ -37,10 +37,7 @@ public:
     void restorePosition(int page, QPoint scrollPosition);
     QPointF bookmarkPosition(int page) const;
     void goToBookmark(int page, QPointF position);
-    void setTheme(PageCanvas::Theme theme, int intensity = 100, int contrast = 100, int saturation = 100);
-    int filterIntensity() const { return intensity_; }
-    int filterContrast() const { return contrast_; }
-    int filterSaturation() const { return saturation_; }
+    void setTheme(PageCanvas::Theme theme);
     void setTool(PageCanvas::Tool tool);
     void setColor(QColor color);
     void setPenWidth(double width);
@@ -50,6 +47,8 @@ public:
     void revealSearchMatch(int page, QRectF bounds);
     void clearSearchHighlight();
     int currentPage() const { return currentPage_; }
+    // Pages at least partly in view, in order.
+    QVector<int> visiblePages() const;
     PageCanvas *pageCanvas(int page) const;
     bool isRendering() const { return pendingPage_ >= 0 || renderTimer_.isActive(); }
 signals:
@@ -76,7 +75,6 @@ private:
     void layoutPages();
     void relayoutAtCurrentPage();
     void revealPageHorizontally(const PageCanvas *canvas);
-    QVector<int> visiblePages() const;
     void updateVisiblePages();
     struct PageRow {
         int first;
@@ -88,9 +86,6 @@ private:
     struct RenderState {
         QSize size;
         PageCanvas::Theme theme;
-        int intensity;
-        int contrast;
-        int saturation;
     };
     QVector<PageRow> rows_;
     QHash<int, RenderState> rendered_;
@@ -98,9 +93,6 @@ private:
     PageRenderer renderer_;
     SmoothScroller scroller_;
     int pendingPage_ = -1;
-    int pendingIntensity_ = 100;
-    int pendingContrast_ = 100;
-    int pendingSaturation_ = 100;
     QSize pendingSize_;
     PageCanvas::Theme pendingTheme_ = PageCanvas::Theme::Light;
     void updateCurrentPage();
@@ -113,9 +105,6 @@ private:
     QVector<QSizeF> pageSizes_;
     QVector<Annotation> marks_;
     QTimer renderTimer_;
-    int intensity_ = 100;
-    int contrast_ = 100;
-    int saturation_ = 100;
     double zoom_ = 1;
     int quarterTurns_ = 0;
     PageCanvas::Theme theme_ = PageCanvas::Theme::Light;

@@ -17,7 +17,8 @@ QString keyName(const QKeyEvent &event);
 QString keyLabel(const QString &keys);
 
 // A table of key bindings. Bindings may be sequences of several keys, such as
-// "gg"; the keymap then waits for the rest of the sequence.
+// "gg"; the keymap then waits for the rest of the sequence. As in Vi, digits typed
+// before a binding form a count, such as 5 in "5j", which the binding receives.
 class Keymap {
 public:
     struct Binding {
@@ -26,7 +27,7 @@ public:
         QString description; // Shown in the help.
         QString hint;        // Shown while the rest of the sequence is awaited.
         QString label;       // Replaces the keys in the help.
-        std::function<void()> action;
+        std::function<void(int count)> action; // count is 0 when none was typed.
         bool needsDocument = false;
         bool worksWhileEditing = false;
         bool repeats = true;
@@ -61,11 +62,13 @@ public:
     // Bindings added after this call belong to the named help section.
     void beginSection(const QString &name) { section_ = name; }
     Binding &add(const QString &keys, const QString &description, std::function<void()> action);
+    // For bindings that use the count, such as "5j" or "42G".
+    Binding &addCounted(const QString &keys, const QString &description, std::function<void(int count)> action);
 
     Press press(const QString &key, const Context &context);
-    void cancel() { pending_.clear(); }
-    bool isPending() const { return !pending_.isEmpty(); }
-    QString pendingKeys() const { return pending_.join(QString{}); }
+    void cancel() { pending_.clear(); count_.clear(); }
+    bool isPending() const { return !pending_.isEmpty() || !count_.isEmpty(); }
+    QString pendingKeys() const { return count_ + pending_.join(QString{}); }
     // Lists the keys that may follow the pending ones, for the status bar.
     QString pendingHint() const;
     const QVector<Binding> &bindings() const { return bindings_; }
@@ -73,5 +76,6 @@ public:
 private:
     QVector<Binding> bindings_;
     QStringList pending_;
+    QString count_; // Digits typed before the pending keys.
     QString section_;
 };
