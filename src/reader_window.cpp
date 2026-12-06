@@ -18,9 +18,11 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QPointer>
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QThreadPool>
 #include <QTreeWidget>
 #include <algorithm>
 
@@ -117,34 +119,71 @@ bool ReaderWindow::loadDocument(const QString &path, bool reportOpenError)
     prompt_->finish();
     search_->stop();
     search_->input()->clear();
+    // Annotations wait for the document's fingerprint; see startLoadingAnnotations().
     dirty_ = false;
     history_.clear();
-    annotationsWritable_ = annotations_.load(document_.path(), document_.fingerprint(), document_.pageCount(), error);
-    // Older versions stored sidecars next to the path used to open a symlink.
-    const auto alias = QFileInfo(path).absoluteFilePath();
-    if (annotationsWritable_ && alias != document_.path() && !QFileInfo::exists(document_.path() + ".lucubra.json")
-        && annotations_.items.isEmpty() && annotations_.bookmarks.isEmpty() && annotations_.nextBookmarkId == 1) {
-        annotationsWritable_ = annotations_.load(alias, document_.fingerprint(), document_.pageCount(), error);
-    }
-    savedAnnotations_ = annotations_;
+    annotations_ = {};
+    savedAnnotations_ = {};
+    fingerprint_.clear();
+    annotationsLoaded_ = false;
     const auto watched = annotationWatcher_.directories() + annotationWatcher_.files();
     if (!watched.isEmpty()) annotationWatcher_.removePaths(watched);
-    annotationWatcher_.addPath(QFileInfo(document_.path()).absolutePath());
-    if (QFileInfo::exists(document_.path() + ".lucubra.json"))
-        annotationWatcher_.addPath(document_.path() + ".lucubra.json");
     updateBookmarksList();
-    setAnnotationsWritable(annotationsWritable_);
+    setAnnotationsWritable(false);
     navigateAction_->trigger();
-    if (!annotationsWritable_) QMessageBox::warning(this, QStringLiteral("Protected annotations"), error);
     chapters_ = document_.chapters();
     outline_->setOutline(document_.outline(), document_.pageCount());
     setWindowTitle(QFileInfo(path).fileName() + " — Lucubra");
     centralPages_->setCurrentWidget(view_);
-    view_->setAnnotations(annotations_.items);
+    view_->setAnnotations({});
     view_->setDocument(&document_);
     showPage(0);
     rememberRecentFile(document_.path());
+    startLoadingAnnotations(QFileInfo(path).absoluteFilePath());
     return true;
+}
+
+void ReaderWindow::startLoadingAnnotations(const QString &openedPath)
+{
+    const auto path = document_.path();
+    if (QFileInfo(path).size() < BackgroundFingerprintSize) {
+        loadAnnotations(openedPath, documentFingerprint(path));
+        return;
+    }
+    // A large file is hashed in the background, so its pages show right away and
+    // its annotations and bookmarks appear when the hash is ready.
+    updateStatus();
+    QPointer<ReaderWindow> reader(this);
+    QThreadPool::globalInstance()->start([reader, openedPath, path] {
+        const auto fingerprint = documentFingerprint(path);
+        QMetaObject::invokeMethod(qApp, [reader, openedPath, path, fingerprint] {
+            if (reader && reader->document_.path() == path) reader->loadAnnotations(openedPath, fingerprint);
+        });
+    });
+}
+
+void ReaderWindow::loadAnnotations(const QString &openedPath, const QString &fingerprint)
+{
+    const auto path = document_.path();
+    QString error;
+    bool writable = !fingerprint.isEmpty();
+    if (!writable) error = QStringLiteral("Could not read the document to load its annotations.");
+    if (writable) writable = annotations_.load(path, fingerprint, document_.pageCount(), error);
+    // Older versions stored sidecars next to the path used to open a symlink.
+    if (writable && openedPath != path && !QFileInfo::exists(path + ".lucubra.json")
+        && annotations_.items.isEmpty() && annotations_.bookmarks.isEmpty() && annotations_.nextBookmarkId == 1) {
+        writable = annotations_.load(openedPath, fingerprint, document_.pageCount(), error);
+    }
+    fingerprint_ = fingerprint;
+    annotationsLoaded_ = true;
+    savedAnnotations_ = annotations_;
+    annotationWatcher_.addPath(QFileInfo(path).absolutePath());
+    if (QFileInfo::exists(path + ".lucubra.json")) annotationWatcher_.addPath(path + ".lucubra.json");
+    updateBookmarksList();
+    setAnnotationsWritable(writable);
+    view_->setAnnotations(annotations_.items);
+    updateStatus();
+    if (!writable) QMessageBox::warning(this, QStringLiteral("Protected annotations"), error);
 }
 
 void ReaderWindow::setAnnotationsWritable(bool writable)
@@ -192,13 +231,14 @@ void ReaderWindow::setRenderingEnabled(bool enabled)
 
 void ReaderWindow::refreshAnnotations()
 {
+    if (!annotationsLoaded_) return;
     const auto path = document_.path() + ".lucubra.json";
     if (!QFileInfo(path).isFile()) return;
     if (!annotationWatcher_.files().contains(path)) annotationWatcher_.addPath(path);
     if (dirty_) return;
     AnnotationStore latest;
     QString error;
-    const bool writable = latest.load(document_.path(), document_.fingerprint(), document_.pageCount(), error);
+    const bool writable = latest.load(document_.path(), fingerprint_, document_.pageCount(), error);
     if (!writable) statusBar()->showMessage(error);
     if (writable == annotationsWritable_ && latest.items == annotations_.items &&
         latest.bookmarks == annotations_.bookmarks && latest.nextBookmarkId == annotations_.nextBookmarkId) return;
@@ -219,6 +259,7 @@ void ReaderWindow::updateStatus()
     }
     QString status = QStringLiteral("Page %1 / %2 · %3%")
         .arg(page_ + 1).arg(document_.pageCount()).arg(qRound(zoom_ * 100));
+    if (!annotationsLoaded_) status += QStringLiteral(" · loading annotations");
     if (dirty_) status += QStringLiteral(" · unsaved annotations");
     position_->setText(status);
 }
@@ -230,13 +271,18 @@ bool ReaderWindow::saveAnnotations(bool force)
         statusBar()->showMessage(QStringLiteral("Open a document before saving annotations."));
         return false;
     }
+    // Nothing can have changed before the annotations are loaded.
+    if (!annotationsLoaded_) {
+        statusBar()->showMessage(QStringLiteral("Annotations are still loading."), 3000);
+        return true;
+    }
     if (!annotationsWritable_) {
         statusBar()->showMessage(QStringLiteral("Annotations cannot be saved for this document."));
         return false;
     }
     QString error;
     bool changed = false;
-    const bool saved = annotations_.saveMerged(document_.path(), document_.fingerprint(),
+    const bool saved = annotations_.saveMerged(document_.path(), fingerprint_,
         document_.pageCount(), savedAnnotations_, changed, error);
     if (saved && changed) {
         history_.clear();

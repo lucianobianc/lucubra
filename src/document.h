@@ -45,11 +45,14 @@ public:
     QVector<OutlineEntry> outline() const;
     QVector<Chapter> chapters() const;
     QString path() const { return path_; }
-    QString fingerprint() const { return fingerprint_; }
 private:
     std::unique_ptr<DocumentEngine> engine_;
     QString path_;
-    QString fingerprint_;
 };
+
+// The SHA-256 of the file in hex, which ties an annotation file to the exact document.
+// Reading the whole file takes about a second per 150 MB, so call it from a worker
+// thread for large files. Returns an empty string when the file cannot be read.
+QString documentFingerprint(const QString &path);
 
 Q_DECLARE_METATYPE(DocumentLink)

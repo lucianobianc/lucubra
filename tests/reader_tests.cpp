@@ -124,6 +124,12 @@ private:
             if (candidate->text() == text) return candidate;
         return nullptr;
     }
+    // The reading position shown at the right of the status bar.
+    static QString positionText(ReaderWindow &window) {
+        for (auto *label : window.statusBar()->findChildren<QLabel *>())
+            if (label->text().startsWith("Page")) return label->text();
+        return {};
+    }
     static void activate(AppWindow &window) {
         window.tabs.show();
         window.tabs.activateWindow();
@@ -166,7 +172,7 @@ private slots:
         QVERIFY(!document.render(0, 1).isNull());
         QVERIFY(document.render(-1, 1).isNull());
         QVERIFY(document.render(3, 1).isNull());
-        QCOMPARE(document.fingerprint(), QString::fromLatin1(QCryptographicHash::hash(before, QCryptographicHash::Sha256).toHex()));
+        QCOMPARE(documentFingerprint(document.path()), QString::fromLatin1(QCryptographicHash::hash(before, QCryptographicHash::Sha256).toHex()));
         QVERIFY(!document.open(directory_.filePath("missing.pdf"), error));
         QCOMPARE(document.pageCount(), 3); // Failed opens preserve the current document.
         QCOMPARE(contents(pdf_), before);
@@ -177,12 +183,12 @@ private slots:
         Document document;
         QString error;
         QVERIFY(document.open(pdf_, error));
-        const auto fingerprint = document.fingerprint();
+        const auto fingerprint = documentFingerprint(document.path());
         QCOMPARE(Document::supportsFile(path), Document::supportsEpub());
         if (!Document::supportsEpub()) {
             QVERIFY(!document.open(path, error));
             QVERIFY(error.contains("MuPDF"));
-            QCOMPARE(document.fingerprint(), fingerprint);
+            QCOMPARE(documentFingerprint(document.path()), fingerprint);
             QCOMPARE(document.pageCount(), 3);
             return;
         }
@@ -287,7 +293,7 @@ private slots:
             QCOMPARE(view->currentPage(), 2);
             QCOMPARE(view->verticalScrollBar()->value(), scroll);
             AnnotationStore marks;
-            QVERIFY(marks.load(path, document.fingerprint(), document.pageCount(), error));
+            QVERIFY(marks.load(path, documentFingerprint(document.path()), document.pageCount(), error));
             QCOMPARE(marks.bookmarks.size(), 1);
             QCOMPARE(marks.items.size(), 1);
             QVERIFY(window.close());
@@ -559,6 +565,40 @@ private slots:
         QTest::keyClicks(reopened->findChild<DocumentView *>(), "[");
         QCOMPARE(reopened->findChild<DocumentView *>()->filterIntensity(), 100);
     }
+    void largeDocumentsLoadAnnotationsInTheBackground() {
+        const auto path = directory_.filePath("large.pdf");
+        // An unused 9 MB stream makes the file large enough to be hashed in the background.
+        const QByteArray padding(9 * 1024 * 1024, 'x');
+        QVERIFY(writePdf(path, {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>",
+            "<< /Length " + QByteArray::number(padding.size()) + " >>\nstream\n" + padding + "\nendstream",
+        }));
+        {
+            AppWindow window;
+            activate(window);
+            QVERIFY(window->openDocument(path));
+            QTRY_VERIFY(!positionText(*window).contains("loading"));
+            perform(*window, "b Saved");
+            QCOMPARE(window->findChild<QListWidget *>("bookmarksList")->count(), 1);
+        }
+        AppWindow window;
+        activate(window);
+        QVERIFY(window->openDocument(path));
+        auto *view = window->findChild<DocumentView *>();
+        auto *list = window->findChild<QListWidget *>("bookmarksList");
+        // The page is shown at once; the annotations follow when the file is hashed.
+        QCOMPARE(window->currentPage(), 0);
+        QVERIFY(positionText(*window).contains("loading annotations"));
+        QCOMPARE(list->count(), 0);
+        QTest::keyClicks(view, "b");
+        QVERIFY(!window->findChild<QLineEdit *>("actionInput")->isVisible());
+        QVERIFY(window->statusBar()->currentMessage().contains("still loading"));
+        QTRY_COMPARE(list->count(), 1);
+        QVERIFY(!positionText(*window).contains("loading"));
+        QVERIFY(list->item(0)->text().contains("Saved"));
+    }
     void filtersBelongToEachTab() {
         const auto second = directory_.filePath("filters-second.pdf");
         QVERIFY(QFile::copy(pdf_, second));
@@ -761,22 +801,22 @@ private slots:
         Document document;
         QVERIFY(document.open(path, error));
         AnnotationStore saved;
-        QVERIFY(saved.load(path, document.fingerprint(), 3, error));
+        QVERIFY(saved.load(path, documentFingerprint(document.path()), 3, error));
         QCOMPARE(saved.items.size(), 1);
         QCOMPARE(saved.items[0].text, QString("A note\nSecond line"));
         action(*window, "Eraser")->trigger();
         QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, {100, 100});
-        QVERIFY(saved.load(path, document.fingerprint(), 3, error));
+        QVERIFY(saved.load(path, documentFingerprint(document.path()), 3, error));
         QCOMPARE(saved.items.size(), 0);
         action(*window, "Undo")->trigger();
-        QVERIFY(saved.load(path, document.fingerprint(), 3, error));
+        QVERIFY(saved.load(path, documentFingerprint(document.path()), 3, error));
         QCOMPARE(saved.items.size(), 1);
         QCOMPARE(contents(path), before);
         window->close();
         AppWindow reopened;
         activate(reopened);
         QVERIFY(reopened->openDocument(path));
-        QVERIFY(saved.load(path, document.fingerprint(), 3, error));
+        QVERIFY(saved.load(path, documentFingerprint(document.path()), 3, error));
         QCOMPARE(saved.items.size(), 1);
     }
     void nestedDocumentOutline() {
@@ -2033,9 +2073,9 @@ private slots:
         QString error;
         QVERIFY(doc.open(path, error));
         AnnotationStore external;
-        QVERIFY(external.load(path, doc.fingerprint(), 3, error));
+        QVERIFY(external.load(path, documentFingerprint(doc.path()), 3, error));
         external.bookmarks.append({external.nextBookmarkId++, 0, {}, "External"});
-        QVERIFY(external.save(path, doc.fingerprint(), error));
+        QVERIFY(external.save(path, documentFingerprint(doc.path()), error));
         QTest::keyClicks(first->findChild<DocumentView *>(), "b");
         auto *input = first->findChild<QLineEdit *>("actionInput");
         input->setText("Local");
@@ -2164,7 +2204,7 @@ private slots:
         QTest::mouseClick(highlight, Qt::LeftButton);
         QVERIFY(view->selectedText().isEmpty());
         AnnotationStore store;
-        QVERIFY2(store.load(path, document.fingerprint(), 1, error), qPrintable(error));
+        QVERIFY2(store.load(path, documentFingerprint(document.path()), 1, error), qPrintable(error));
         QCOMPARE(store.items.size(), 1);
         QCOMPARE(store.items.first().kind, Annotation::Kind::TextHighlight);
         QCOMPARE(store.items.first().points.size(), glyphs.size() * 2);
@@ -2175,7 +2215,7 @@ private slots:
         QTest::mouseClick(page, Qt::LeftButton, Qt::NoModifier, pixel(end));
         QCOMPARE(erased.count(), 1);
         action(*window, "Undo")->trigger();
-        QVERIFY(store.load(path, document.fingerprint(), 1, error));
+        QVERIFY(store.load(path, documentFingerprint(document.path()), 1, error));
         QCOMPARE(store.items.size(), 1);
     }
     void tabCompletesOpenPaths() {
@@ -2546,7 +2586,7 @@ private slots:
         AnnotationStore saved;
         for (const auto &alias : {"save"}) {
             perform(*window, alias);
-            QVERIFY(saved.load(path, document.fingerprint(), 3, error));
+            QVERIFY(saved.load(path, documentFingerprint(document.path()), 3, error));
             QCOMPARE(saved.items.size(), 1);
             QCOMPARE(saved.items[0].kind, Annotation::Kind::Highlight);
             QVERIFY(window->isVisible());
@@ -2559,7 +2599,7 @@ private slots:
         QCOMPARE(contents(path), original);
         perform(*window, "ZZ");
         QVERIFY(!window->isVisible());
-        QVERIFY(saved.load(path, document.fingerprint(), 3, error));
+        QVERIFY(saved.load(path, documentFingerprint(document.path()), 3, error));
         QCOMPARE(saved.items.size(), 1);
         QCOMPARE(contents(path), original);
         AppWindow empty;

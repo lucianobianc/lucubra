@@ -144,6 +144,10 @@ void ReaderWindow::promptTheme()
 void ReaderWindow::promptBookmark()
 {
     if (document_.pageCount() == 0) return;
+    if (!annotationsLoaded_) {
+        statusBar()->showMessage(QStringLiteral("Annotations are still loading."), 3000);
+        return;
+    }
     if (!annotationsWritable_) {
         statusBar()->showMessage(QStringLiteral("The bookmark file is protected."), 4000);
         return;

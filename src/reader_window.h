@@ -105,6 +105,8 @@ private:
     Bookmark *bookmarkById(int id);
 
     // Annotation storage (reader_window.cpp)
+    void startLoadingAnnotations(const QString &openedPath);
+    void loadAnnotations(const QString &openedPath, const QString &fingerprint);
     void updateStatus();
     bool saveAnnotations(bool force = false);
     void refreshAnnotations();
@@ -140,6 +142,11 @@ private:
     ThemeFilters filters_;
     int page_ = 0;
     double zoom_ = 1.0;
+    // Files at least this large are hashed in the background, as hashing takes about
+    // 50 ms for 8 MB and would otherwise freeze the window.
+    static constexpr qint64 BackgroundFingerprintSize = 8 * 1024 * 1024;
+    QString fingerprint_; // Empty until hashed, or when the file cannot be read.
+    bool annotationsLoaded_ = false;
     bool annotationsWritable_ = true;
     bool dirty_ = false;
     struct AnnotationEdit {

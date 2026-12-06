@@ -28,16 +28,17 @@ bool Document::open(const QString &path, QString &error)
         error = QStringLiteral("Could not open the document. Check that it is valid and does not require a password or DRM.");
         return false;
     }
-    QFile file(path);
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) {
-        error = QStringLiteral("Could not read the document.");
-        return false;
-    }
     engine_ = std::move(candidate);
     path_ = QFileInfo(path).canonicalFilePath();
-    fingerprint_ = QString::fromLatin1(hash.result().toHex());
     return true;
+}
+
+QString documentFingerprint(const QString &path)
+{
+    QFile file(path);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) return {};
+    return QString::fromLatin1(hash.result().toHex());
 }
 
 int Document::pageCount() const { return engine_ ? engine_->pageCount() : 0; }
