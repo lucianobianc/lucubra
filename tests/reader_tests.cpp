@@ -635,15 +635,13 @@ private slots:
         QApplication::processEvents();
         scroll->verticalScrollBar()->setValue(0);
         QTest::keyClicks(scroll, "j");
-        QTRY_VERIFY(!static_cast<DocumentView *>(scroll)->isScrolling());
         QVERIFY(scroll->verticalScrollBar()->value() > 0);
         QTest::keyClicks(scroll, "k");
-        QTRY_COMPARE(scroll->verticalScrollBar()->value(), 0);
+        QCOMPARE(scroll->verticalScrollBar()->value(), 0);
         QTest::keyClicks(scroll, "d");
-        QTRY_VERIFY(!static_cast<DocumentView *>(scroll)->isScrolling());
         QVERIFY(scroll->verticalScrollBar()->value() > 0);
         QTest::keyClicks(scroll, "u");
-        QTRY_COMPARE(scroll->verticalScrollBar()->value(), 0);
+        QCOMPARE(scroll->verticalScrollBar()->value(), 0);
         QVERIFY(!dock->isVisible());
         QVERIFY(!dock->toggleViewAction()->isEnabled());
         QTest::keyClick(scroll, Qt::Key_Tab);
@@ -875,7 +873,7 @@ private slots:
         QTest::keyClick(view, Qt::Key_Space);
         QCOMPARE(window->currentPage(), 2);
     }
-    void scrollStepsFollowZoomAndHeldKeys() {
+    void scrollStepsFollowZoomAndCounts() {
         AppWindow window;
         activate(window);
         QVERIFY(window->openDocument(pdf_));
@@ -885,26 +883,15 @@ private slots:
         bar->setValue(0);
         // A step covers the same part of the page at every zoom.
         QTest::keyClicks(view, "j");
-        QTRY_COMPARE(bar->value(), 96);
+        QCOMPARE(bar->value(), 96);
         QTest::keyClicks(view, "k");
-        QTRY_COMPARE(bar->value(), 0);
-        // A held key keeps scrolling smoothly until it is released.
-        QTest::keyPress(view, Qt::Key_J);
-        QTest::qWait(600);
+        QCOMPARE(bar->value(), 0);
+        QTest::keyClicks(view, "3j");
+        QCOMPARE(bar->value(), 3 * 96);
+        // Holding a key scrolls with the keyboard's auto-repeat.
         QKeyEvent repeat(QEvent::KeyPress, Qt::Key_J, Qt::NoModifier, "j", true);
-        QApplication::sendEvent(view, &repeat); // Auto-repeat neither adds steps nor stops scrolling.
-        const int held = bar->value();
-        QVERIFY2(held > 3 * 96, qPrintable(QString::number(held)));
-        QTest::keyRelease(view, Qt::Key_J);
-        QTRY_VERIFY(!view->isScrolling());
-        const int stopped = bar->value();
-        QTest::qWait(100);
-        QCOMPARE(bar->value(), stopped);
-        // A jump cancels scrolling in progress.
-        QTest::keyClicks(view, "j");
-        QTest::keyClicks(view, "gg");
-        QTRY_VERIFY(!view->isScrolling());
-        QCOMPARE(bar->value(), view->pageCanvas(0)->y());
+        QApplication::sendEvent(view, &repeat);
+        QCOMPARE(bar->value(), 4 * 96);
     }
     void keymapResolvesSequencesAndContexts() {
         QStringList ran;
@@ -1218,9 +1205,9 @@ private slots:
         QTRY_VERIFY(second->hasImage());
         const int oldScroll = view->verticalScrollBar()->value();
         QTest::keyClicks(view, "j");
-        QTRY_COMPARE(view->verticalScrollBar()->value(), oldScroll + 48);
+        QCOMPARE(view->verticalScrollBar()->value(), oldScroll + 48);
         QTest::keyClicks(view, "k");
-        QTRY_COMPARE(view->verticalScrollBar()->value(), oldScroll);
+        QCOMPARE(view->verticalScrollBar()->value(), oldScroll);
         const QPoint center = view->viewport()->rect().center();
         QWheelEvent wheel(center, view->viewport()->mapToGlobal(center), {}, QPoint(0, -120),
             Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
@@ -1788,7 +1775,6 @@ private slots:
         const auto origin = position(view);
         perform(*reader, "3G");
         QTest::keyClicks(view, "j");
-        QTRY_VERIFY(!view->isScrolling());
         const auto destination = position(view);
         QTest::keyClicks(view, "''");
         QCOMPARE(position(view), origin);

@@ -26,7 +26,7 @@ and Esc or `Ctrl+[` cancels.
 | --- | --- |
 | `o` | Enter a document path. Tab completes files and folders. |
 | `gr`, `gs`, `0` on the start screen | Recent files, restore session, or restore from the start screen. In recents use j/k, Enter, 1–9, or g followed by a number and Enter. |
-| `h` / `j` / `k` / `l`, `d` / `u` | Scroll smoothly, or move half a screen down/up. Hold `hjkl` to keep scrolling. |
+| `h` / `j` / `k` / `l`, `d` / `u` | Scroll, or move half a screen down/up. |
 | `Space` / `Shift+Space`, `gg` / `G` | Next/previous page (or pair of pages in two-page view), or first page/end. With a count, `gg` and `G` go to that page. |
 | `J` / `K`, `H` / `L` | Next/previous section, or previous/next chapter. |
 | `f`, `''` | Show link hints and type one to follow its link, or return to the position before the last jump. |

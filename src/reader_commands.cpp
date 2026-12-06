@@ -53,25 +53,15 @@ void ReaderWindow::createKeymap()
     keys.add("?", "Show this guide", [this] { showHelp(); });
 
     keys.beginSection(QStringLiteral("Navigation"));
-    // Holding a scroll key keeps scrolling smoothly until it is released, so
-    // the keyboard's auto-repeat is ignored.
-    keys.addCounted("j", "Scroll down; hold to keep scrolling", [this](int count) {
-        view_->scrollSteps(0, times(count), true);
-    }).noRepeat();
-    keys.addCounted("k", "Scroll up; hold to keep scrolling", [this](int count) {
-        view_->scrollSteps(0, -times(count), true);
-    }).noRepeat();
-    keys.addCounted("h", "Scroll left; hold to keep scrolling", [this](int count) {
-        view_->scrollSteps(-times(count), 0, true);
-    }).noRepeat();
-    keys.addCounted("l", "Scroll right; hold to keep scrolling", [this](int count) {
-        view_->scrollSteps(times(count), 0, true);
-    }).noRepeat();
+    keys.addCounted("j", "Scroll down", [this](int count) { view_->scrollSteps(0, times(count)); });
+    keys.addCounted("k", "Scroll up", [this](int count) { view_->scrollSteps(0, -times(count)); });
+    keys.addCounted("h", "Scroll left", [this](int count) { view_->scrollSteps(-times(count), 0); });
+    keys.addCounted("l", "Scroll right", [this](int count) { view_->scrollSteps(times(count), 0); });
     keys.addCounted("d", "Scroll down half a screen", [this](int count) {
-        view_->scrollSmoothly({0, times(count) * view_->viewport()->height() / 2});
+        view_->scrollBy({0, times(count) * view_->viewport()->height() / 2});
     });
     keys.addCounted("u", "Scroll up half a screen", [this](int count) {
-        view_->scrollSmoothly({0, -times(count) * view_->viewport()->height() / 2});
+        view_->scrollBy({0, -times(count) * view_->viewport()->height() / 2});
     });
     // In two-page view these move by pairs of pages.
     keys.addCounted("<Space>", "Next page", [this](int count) { movePages(times(count)); }).requireDocument();

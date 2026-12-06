@@ -49,8 +49,6 @@ public:
     // Handles a key press anywhere in the application while this tab is current.
     // Returns true when consumed.
     bool handleKey(QObject *receiver, QKeyEvent *key);
-    // Ends scrolling started by a held key.
-    void handleKeyRelease(QKeyEvent *key);
 
 private:
     // Keyboard: the keymap table in reader_commands.cpp, routing in reader_input.cpp

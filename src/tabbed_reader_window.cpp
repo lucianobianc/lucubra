@@ -64,13 +64,12 @@ TabbedReaderWindow::TabbedReaderWindow(QWidget *parent) : QMainWindow(parent)
     qApp->installEventFilter(this);
 }
 
-// One filter for the whole application passes keys to the current reader.
+// One filter for the whole application passes key presses to the current reader.
 bool TabbedReaderWindow::eventFilter(QObject *object, QEvent *event)
 {
     auto *reader = currentReader();
     if (reader && event->type() == QEvent::KeyPress && reader->handleKey(object, static_cast<QKeyEvent *>(event)))
         return true;
-    if (reader && event->type() == QEvent::KeyRelease) reader->handleKeyRelease(static_cast<QKeyEvent *>(event));
     return QMainWindow::eventFilter(object, event);
 }
 

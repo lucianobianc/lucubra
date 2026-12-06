@@ -11,7 +11,7 @@ constexpr int ScrollStep = 48; // Pixels at 100% zoom.
 }
 
 DocumentView::DocumentView(QWidget *parent)
-    : QScrollArea(parent), renderer_(this), scroller_(this), pagesWidget_(new QWidget)
+    : QScrollArea(parent), renderer_(this), pagesWidget_(new QWidget)
 {
     setObjectName("pageScroll");
     setAlignment(Qt::AlignHCenter | Qt::AlignTop);
@@ -63,7 +63,6 @@ void DocumentView::setDocument(const Document *document)
     renderer_.setDocument(document ? document->path() : QString{});
     rendered_.clear();
     failedPages_.clear();
-    scroller_.stop(); // Jumps and relayouts replace keyboard scrolling in progress.
     positioning_ = true;
     textSelectionPage_ = nullptr;
     searchHighlightPage_ = nullptr;
@@ -151,7 +150,6 @@ void DocumentView::goToPage(int page, bool bottom)
     auto *canvas = pageCanvas(page);
     if (!canvas) return;
     const auto origin = readingPosition();
-    scroller_.stop(); // Jumps and relayouts replace keyboard scrolling in progress.
     positioning_ = true;
     int top = canvas->y();
     if (bottom)
@@ -175,15 +173,16 @@ int DocumentView::adjacentPage(int page, int direction) const
     return target >= 0 && target < rows_.size() ? rows_[target].first : -1;
 }
 
-void DocumentView::scrollSteps(int horizontal, int vertical, bool holdable)
+void DocumentView::scrollSteps(int horizontal, int vertical)
 {
     const double step = ScrollStep * zoom_;
-    scroller_.scrollBy(QPointF(horizontal * step, vertical * step), holdable);
+    scrollBy(QPoint(qRound(horizontal * step), qRound(vertical * step)));
 }
 
-void DocumentView::scrollSmoothly(QPoint distance)
+void DocumentView::scrollBy(QPoint distance)
 {
-    scroller_.scrollBy(distance, false);
+    horizontalScrollBar()->setValue(horizontalScrollBar()->value() + distance.x());
+    verticalScrollBar()->setValue(verticalScrollBar()->value() + distance.y());
 }
 
 void DocumentView::revealPageHorizontally(const PageCanvas *canvas)
@@ -197,7 +196,6 @@ void DocumentView::revealPageHorizontally(const PageCanvas *canvas)
 
 void DocumentView::restorePosition(int page, QPoint scrollPosition)
 {
-    scroller_.stop(); // Jumps and relayouts replace keyboard scrolling in progress.
     positioning_ = true;
     horizontalScrollBar()->setValue(scrollPosition.x());
     verticalScrollBar()->setValue(scrollPosition.y());
@@ -260,7 +258,6 @@ void DocumentView::setTwoPageView(bool enabled)
     const auto *anchor = pageCanvas(currentPage_);
     if (!anchor) return;
     const int offset = verticalScrollBar()->value() - anchor->y();
-    scroller_.stop(); // Jumps and relayouts replace keyboard scrolling in progress.
     positioning_ = true;
     layoutPages();
     verticalScrollBar()->setValue(anchor->y() + offset);
@@ -290,7 +287,6 @@ void DocumentView::relayoutAtCurrentPage()
     const auto *anchor = pageCanvas(currentPage_);
     const double relativeTop = anchor ? double(verticalScrollBar()->value() - anchor->y()) / anchor->height() : 0;
     const double horizontalFraction = double(horizontalScrollBar()->value()) / std::max(1, horizontalScrollBar()->maximum());
-    scroller_.stop(); // Jumps and relayouts replace keyboard scrolling in progress.
     positioning_ = true;
     layoutPages();
     if (anchor) verticalScrollBar()->setValue(qRound(anchor->y() + relativeTop * anchor->height()));
@@ -450,7 +446,6 @@ void DocumentView::revealSearchMatch(int page, QRectF bounds)
     searchHighlightPage_ = canvas;
     canvas->setSearchHighlight(bounds);
     const auto center = canvas->mapPageRect(bounds).center().toPoint() + canvas->pos();
-    scroller_.stop(); // Jumps and relayouts replace keyboard scrolling in progress.
     positioning_ = true;
     horizontalScrollBar()->setValue(center.x() - viewport()->width() / 2);
     verticalScrollBar()->setValue(center.y() - viewport()->height() / 2);

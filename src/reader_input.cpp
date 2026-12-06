@@ -80,12 +80,6 @@ bool ReaderWindow::handleKey(QObject *receiver, QKeyEvent *key)
     return false;
 }
 
-void ReaderWindow::handleKeyRelease(QKeyEvent *key)
-{
-    // Holding a key also sends repeated releases; only the last one ends the hold.
-    if (!key->isAutoRepeat() && !keyName(*key).isEmpty()) view_->releaseScroll();
-}
-
 bool ReaderWindow::handlePopupKey(QWidget *popup, const QString &key, bool escape, bool editing, bool autoRepeat)
 {
     bool owned = false;
