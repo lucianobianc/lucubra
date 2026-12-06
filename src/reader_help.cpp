@@ -1,6 +1,5 @@
 #include "reader_window.h"
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QMenu>
 #include <QTextBrowser>
 #include <QVBoxLayout>
@@ -82,9 +81,6 @@ and Eraser removes annotations. <b>Ctrl+Z</b> undoes the last annotation change.
 <code>&lt;document&gt;.lucubra.json</code>. <b>Ctrl+S</b> saves explicitly or retries after an error.</li>
 </ul>)"));
     layout->addWidget(guide);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     guide->setFocus();
     dialog.exec();
 }
