@@ -19,18 +19,6 @@ void ReaderWindow::showPage(int page, bool bottom)
     view_->goToPage(page, bottom);
 }
 
-void ReaderWindow::scrollVertical(int amount)
-{
-    auto *bar = view_->verticalScrollBar();
-    bar->setValue(bar->value() + amount);
-}
-
-void ReaderWindow::scrollHorizontal(int amount)
-{
-    auto *bar = view_->horizontalScrollBar();
-    bar->setValue(bar->value() + amount);
-}
-
 void ReaderWindow::setZoom(double zoom)
 {
     zoom_ = std::clamp(zoom, DocumentView::MinimumZoom, DocumentView::MaximumZoom);

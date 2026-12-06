@@ -2,6 +2,7 @@
 #include "document.h"
 #include "page_canvas.h"
 #include "page_renderer.h"
+#include "smooth_scroller.h"
 #include <QHash>
 #include <QSet>
 #include <QScrollArea>
@@ -18,6 +19,15 @@ public:
     void setDocument(const Document *document);
     void setRenderingEnabled(bool enabled);
     void goToPage(int page, bool bottom = false);
+    // The first page of the next or previous row, so two-page view moves by pairs.
+    // Returns -1 when there is no such row.
+    int adjacentPage(int page, int direction) const;
+    // Keyboard scrolling by a number of steps. A step covers the same part of the
+    // page at every zoom. With holdable set, scrolling continues until releaseScroll().
+    void scrollSteps(int horizontal, int vertical, bool holdable);
+    void scrollSmoothly(QPoint distance);
+    void releaseScroll() { scroller_.release(); }
+    bool isScrolling() const { return scroller_.isScrolling(); }
     void toggleJumpPosition();
     void followLink(const DocumentLink &link);
     void setZoom(double zoom);
@@ -86,6 +96,7 @@ private:
     QHash<int, RenderState> rendered_;
     QSet<int> failedPages_;
     PageRenderer renderer_;
+    SmoothScroller scroller_;
     int pendingPage_ = -1;
     int pendingIntensity_ = 100;
     int pendingContrast_ = 100;

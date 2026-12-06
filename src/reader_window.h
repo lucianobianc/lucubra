@@ -49,6 +49,8 @@ public:
 
     // Handles a key press anywhere in the application. Returns true when consumed.
     bool handleKey(QObject *receiver, QKeyEvent *key);
+    // Ends scrolling started by a held key.
+    void handleKeyRelease(QKeyEvent *key);
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -94,8 +96,6 @@ private:
 
     // Navigation, panels and bookmarks (reader_navigation.cpp)
     void showPage(int page, bool bottom = false);
-    void scrollVertical(int amount);
-    void scrollHorizontal(int amount);
     void setZoom(double zoom);
     bool moveChapter(bool forward);
     bool moveSection(bool forward);

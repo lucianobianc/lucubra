@@ -40,6 +40,7 @@ add_library(reader_core
   src/page_renderer.cpp
   src/page_canvas.cpp
   src/document_view.cpp
+  src/smooth_scroller.cpp
   src/icons.cpp
   src/keymap.cpp
   src/prompt_bar.cpp

@@ -111,6 +111,7 @@ bool ReaderWindow::eventFilter(QObject *object, QEvent *event)
 {
     if (event->type() == QEvent::KeyPress && handleKey(object, static_cast<QKeyEvent *>(event)))
         return true;
+    if (event->type() == QEvent::KeyRelease) handleKeyRelease(static_cast<QKeyEvent *>(event));
     return QMainWindow::eventFilter(object, event);
 }
 

@@ -697,13 +697,15 @@ private slots:
         QApplication::processEvents();
         scroll->verticalScrollBar()->setValue(0);
         QTest::keyClicks(scroll, "j");
+        QTRY_VERIFY(!static_cast<DocumentView *>(scroll)->isScrolling());
         QVERIFY(scroll->verticalScrollBar()->value() > 0);
         QTest::keyClicks(scroll, "k");
-        QCOMPARE(scroll->verticalScrollBar()->value(), 0);
+        QTRY_COMPARE(scroll->verticalScrollBar()->value(), 0);
         QTest::keyClicks(scroll, "d");
+        QTRY_VERIFY(!static_cast<DocumentView *>(scroll)->isScrolling());
         QVERIFY(scroll->verticalScrollBar()->value() > 0);
         QTest::keyClicks(scroll, "u");
-        QCOMPARE(scroll->verticalScrollBar()->value(), 0);
+        QTRY_COMPARE(scroll->verticalScrollBar()->value(), 0);
         QVERIFY(!dock->isVisible());
         QVERIFY(!dock->toggleViewAction()->isEnabled());
         QTest::keyClick(scroll, Qt::Key_Tab);
@@ -901,6 +903,74 @@ private slots:
         perform(window, "gp ");
         QVERIFY(input->isVisible());
         QCOMPARE(window.currentPage(), 1);
+    }
+    void spaceMovesByPairsInTwoPageView() {
+        const auto path = directory_.filePath("five-pages.pdf");
+        {
+            QPdfWriter writer(path);
+            QPainter painter(&writer);
+            for (int i = 0; i < 5; ++i) {
+                if (i) QVERIFY(writer.newPage());
+                painter.drawText(50, 80, QString("Page %1").arg(i + 1));
+            }
+        }
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(path));
+        auto *view = window.findChild<DocumentView *>();
+        perform(window, "2");
+        // Rows are the cover alone, then pages 2–3 and 4–5.
+        const auto press = [view](Qt::KeyboardModifiers modifiers) {
+            const int before = view->verticalScrollBar()->value();
+            QTest::keyClick(view, Qt::Key_Space, modifiers);
+            return view->verticalScrollBar()->value() - before;
+        };
+        QVERIFY(press(Qt::NoModifier) > 0);
+        QCOMPARE(window.currentPage(), 1);
+        QVERIFY(press(Qt::NoModifier) > 0);
+        QCOMPARE(window.currentPage(), 3);
+        QCOMPARE(press(Qt::NoModifier), 0);
+        QCOMPARE(window.currentPage(), 3);
+        QVERIFY(press(Qt::ShiftModifier) < 0);
+        QCOMPARE(window.currentPage(), 1);
+        QVERIFY(press(Qt::ShiftModifier) < 0);
+        QCOMPARE(window.currentPage(), 0);
+        perform(window, "1");
+        QTest::keyClick(view, Qt::Key_Space);
+        QCOMPARE(window.currentPage(), 1);
+        QTest::keyClick(view, Qt::Key_Space);
+        QCOMPARE(window.currentPage(), 2);
+    }
+    void scrollStepsFollowZoomAndHeldKeys() {
+        ReaderWindow window;
+        activate(window);
+        QVERIFY(window.openDocument(pdf_));
+        auto *view = window.findChild<DocumentView *>();
+        auto *bar = view->verticalScrollBar();
+        perform(window, "z 200");
+        bar->setValue(0);
+        // A step covers the same part of the page at every zoom.
+        QTest::keyClicks(view, "j");
+        QTRY_COMPARE(bar->value(), 96);
+        QTest::keyClicks(view, "k");
+        QTRY_COMPARE(bar->value(), 0);
+        // A held key keeps scrolling smoothly until it is released.
+        QTest::keyPress(view, Qt::Key_J);
+        QTest::qWait(600);
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_J, Qt::NoModifier, "j", true);
+        QApplication::sendEvent(view, &repeat); // Auto-repeat neither adds steps nor stops scrolling.
+        const int held = bar->value();
+        QVERIFY2(held > 3 * 96, qPrintable(QString::number(held)));
+        QTest::keyRelease(view, Qt::Key_J);
+        QTRY_VERIFY(!view->isScrolling());
+        const int stopped = bar->value();
+        QTest::qWait(100);
+        QCOMPARE(bar->value(), stopped);
+        // A jump cancels scrolling in progress.
+        QTest::keyClicks(view, "j");
+        QTest::keyClicks(view, "gg");
+        QTRY_VERIFY(!view->isScrolling());
+        QCOMPARE(bar->value(), view->pageCanvas(0)->y());
     }
     void keymapResolvesSequencesAndContexts() {
         QStringList ran;
@@ -1119,9 +1189,9 @@ private slots:
         QTRY_VERIFY(second->hasImage());
         const int oldScroll = view->verticalScrollBar()->value();
         QTest::keyClicks(view, "j");
-        QCOMPARE(view->verticalScrollBar()->value(), oldScroll + 48);
+        QTRY_COMPARE(view->verticalScrollBar()->value(), oldScroll + 48);
         QTest::keyClicks(view, "k");
-        QCOMPARE(view->verticalScrollBar()->value(), oldScroll);
+        QTRY_COMPARE(view->verticalScrollBar()->value(), oldScroll);
         const QPoint center = view->viewport()->rect().center();
         QWheelEvent wheel(center, view->viewport()->mapToGlobal(center), {}, QPoint(0, -120),
             Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
@@ -1696,6 +1766,7 @@ private slots:
         const auto origin = position(view);
         perform(*reader, "gp 3");
         QTest::keyClicks(view, "j");
+        QTRY_VERIFY(!view->isScrolling());
         const auto destination = position(view);
         QTest::keyClicks(view, "''");
         QCOMPARE(position(view), origin);

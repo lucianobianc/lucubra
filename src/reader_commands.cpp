@@ -11,7 +11,6 @@
 // here is documented there as well.
 void ReaderWindow::createKeymap()
 {
-    constexpr int ScrollStep = 48;
     auto &keys = keymap_;
 
     keys.beginSection(QStringLiteral("Files and tabs"));
@@ -47,14 +46,17 @@ void ReaderWindow::createKeymap()
     keys.add("?", "Show this guide", [this] { showHelp(); });
 
     keys.beginSection(QStringLiteral("Navigation"));
-    keys.add("j", "Scroll down", [this] { scrollVertical(ScrollStep); });
-    keys.add("k", "Scroll up", [this] { scrollVertical(-ScrollStep); });
-    keys.add("h", "Scroll left", [this] { scrollHorizontal(-ScrollStep); });
-    keys.add("l", "Scroll right", [this] { scrollHorizontal(ScrollStep); });
-    keys.add("d", "Scroll down half a screen", [this] { scrollVertical(view_->viewport()->height() / 2); });
-    keys.add("u", "Scroll up half a screen", [this] { scrollVertical(-view_->viewport()->height() / 2); });
-    keys.add("<Space>", "Next page", [this] { showPage(page_ + 1); }).requireDocument();
-    keys.add("<S-Space>", "Previous page", [this] { showPage(page_ - 1); }).requireDocument();
+    // Holding a scroll key keeps scrolling smoothly until it is released, so
+    // the keyboard's auto-repeat is ignored.
+    keys.add("j", "Scroll down; hold to keep scrolling", [this] { view_->scrollSteps(0, 1, true); }).noRepeat();
+    keys.add("k", "Scroll up; hold to keep scrolling", [this] { view_->scrollSteps(0, -1, true); }).noRepeat();
+    keys.add("h", "Scroll left; hold to keep scrolling", [this] { view_->scrollSteps(-1, 0, true); }).noRepeat();
+    keys.add("l", "Scroll right; hold to keep scrolling", [this] { view_->scrollSteps(1, 0, true); }).noRepeat();
+    keys.add("d", "Scroll down half a screen", [this] { view_->scrollSmoothly({0, view_->viewport()->height() / 2}); });
+    keys.add("u", "Scroll up half a screen", [this] { view_->scrollSmoothly({0, -view_->viewport()->height() / 2}); });
+    // In two-page view these move by pairs of pages.
+    keys.add("<Space>", "Next page", [this] { showPage(view_->adjacentPage(page_, 1)); }).requireDocument();
+    keys.add("<S-Space>", "Previous page", [this] { showPage(view_->adjacentPage(page_, -1)); }).requireDocument();
     keys.add("gg", "First page", [this] { showPage(0); }).withHint("first page");
     keys.add("G", "End of the document", [this] { showPage(document_.pageCount() - 1, true); });
     keys.add("gp", "Enter a page number", [this] {
