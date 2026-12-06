@@ -1096,6 +1096,10 @@ private slots:
         QApplication::sendEvent(canvas, &context);
         QApplication::processEvents();
         QVERIFY(menu->isVisible());
+        const QStringList expectedTools{"Navigate [Esc]", "Highlight", "Draw", "Text", "Eraser", "Color…", "Undo", "Save"};
+        QStringList toolNames;
+        for (auto *button : menu->findChildren<QToolButton *>()) toolNames.append(button->defaultAction()->text());
+        QCOMPARE(toolNames, expectedTools);
         QToolButton *highlight = nullptr;
         for (auto *button : menu->findChildren<QToolButton *>()) {
             QVERIFY(!button->icon().isNull());
@@ -1139,7 +1143,7 @@ private slots:
         QTest::keyClick(input, Qt::Key_Escape);
         QTest::keyClicks(view, "a");
         QVERIFY(menu->isVisible());
-        QTest::keyClicks(menu, "jl");
+        QTest::keyClicks(menu, "l");
         QCOMPARE(QApplication::focusWidget(), highlight);
         QTest::keyClick(menu, Qt::Key_Return);
         QVERIFY(action(window, "Highlight")->isChecked());
@@ -1191,32 +1195,16 @@ private slots:
         perform(*other, "x");
         QCOMPARE(window.palette().color(QPalette::Window), systemBackground);
     }
-    void toolboxExposesBookmarkAndReadingActions() {
+    void bookmarkTitleInputAndCancellation() {
         const auto path = directory_.filePath("toolbox-bookmarks.pdf");
         QVERIFY(QFile::copy(pdf_, path));
         ReaderWindow window;
         activate(window);
         QVERIFY(window.openDocument(path));
         auto *view = window.findChild<DocumentView *>();
-        auto *menu = window.findChild<QMenu *>("annotationMenu");
         auto *list = window.findChild<QListWidget *>("bookmarksList");
-        const auto click = [&window, view, menu](const QString &name, std::function<void()> dialogAction = {}) {
-            window.activateWindow();
-            QApplication::processEvents();
-            QTest::keyClicks(view, "a");
-            if (!menu->isVisible()) return false;
-            for (auto *button : menu->findChildren<QToolButton *>()) {
-                if (button->defaultAction()->text() != name) continue;
-                if (dialogAction) QTimer::singleShot(0, std::move(dialogAction));
-                QTest::mouseClick(button, Qt::LeftButton);
-                window.activateWindow();
-                QApplication::processEvents();
-                return true;
-            }
-            return false;
-        };
         perform(window, "gp 2");
-        QVERIFY(click("Add bookmark…"));
+        QTest::keyClicks(view, "b");
         auto *title = window.findChild<QLineEdit *>("bookmarkTitle");
         QVERIFY(title->isVisible());
         QVERIFY(title->hasFocus());
@@ -1227,21 +1215,7 @@ private slots:
         QVERIFY(view->hasFocus());
         QCOMPARE(list->count(), 1);
         QCOMPARE(list->item(0)->text(), QString("1: Review (Page 2)"));
-        QVERIFY(click("Bookmarks [Ctrl+Tab]"));
-        QVERIFY(list->isVisible());
-        QVERIFY(view->hasFocus());
-        QVERIFY(click("Bookmarks [Ctrl+Tab]"));
-        QVERIFY(!list->isVisible());
-        QVERIFY(click("Find text… [/]"));
         auto *find = window.findChild<QLineEdit *>("findInput");
-        QVERIFY(find->hasFocus());
-        QTest::keyClick(find, Qt::Key_Escape);
-        QVERIFY(click("Rotate clockwise [r]"));
-        QCOMPARE(view->rotation(), 1);
-        QVERIFY(click("Rotate counterclockwise [R]"));
-        QCOMPARE(view->rotation(), 0);
-        window.activateWindow();
-        QApplication::processEvents();
         QTest::keyClicks(view, "b");
         QVERIFY(title->hasFocus());
         QTest::keyClicks(title, "texto x");
@@ -2141,7 +2115,7 @@ private slots:
         });
         QVERIFY(startup.windowTitle().startsWith("recent-12.pdf"));
     }
-    void recentFilesFromWelcomeAndToolbox() {
+    void recentFilesFromWelcomeAndKeyboard() {
         QSettings().clear();
         const auto other = directory_.filePath("another.pdf");
         const auto missing = directory_.filePath("moved.pdf");
@@ -2194,33 +2168,6 @@ private slots:
         QVERIFY(sawUnavailable);
         QVERIFY(window.windowTitle().startsWith("another.pdf"));
 
-        auto *view = window.findChild<DocumentView *>();
-        auto *menu = window.findChild<QMenu *>("annotationMenu");
-        {
-            auto *canvas = view->pageCanvas(0);
-            const QPoint point(100, 100);
-            QContextMenuEvent context(QContextMenuEvent::Mouse, point, canvas->mapToGlobal(point));
-            QApplication::sendEvent(canvas, &context);
-            QApplication::processEvents();
-            QVERIFY(menu->isVisible());
-            QToolButton *target = nullptr;
-            for (auto *button : menu->findChildren<QToolButton *>()) {
-                QVERIFY(button->defaultAction()->text() != "Open document…");
-                if (button->defaultAction()->text() == "Open recent…") target = button;
-            }
-            QVERIFY(target);
-            bool sawDialog = false;
-            QTimer::singleShot(0, [&] {
-                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                if (!dialog) return;
-                sawDialog = dialog->objectName() == "recentFilesDialog";
-                QTest::keyClick(dialog, Qt::Key_Escape);
-                if (dialog->isVisible()) dialog->reject();
-            });
-            QTest::mouseClick(target, Qt::LeftButton);
-            QVERIFY(sawDialog);
-            QVERIFY(!menu->isVisible());
-        }
     }
     void inlineOpenHelpAndQuit() {
         const auto path = directory_.filePath("with  spaces.pdf");

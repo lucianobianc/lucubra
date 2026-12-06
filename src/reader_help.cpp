@@ -62,13 +62,13 @@ Light follows the system theme for the interface and preserves original document
 </ul>
 <h2>Bookmarks and annotations</h2>
 <ul>
-<li><b>b</b> or <b>Add bookmark…</b> in the toolbox opens an optional title field.
+<li><b>b</b> opens an optional title field.
 <b>Enter</b> saves and <b>Esc</b> cancels. All other characters, including x, are literal text.</li>
 <li><b>Ctrl+1–9</b>, <b>Ctrl+0</b> (bookmark 10), or <b>gb</b> followed by a number jumps to a bookmark.
 Numbers remain stable when another bookmark is deleted.</li>
 <li>In the focused bookmarks list, <b>r</b> opens a title field to rename the selected bookmark,
 and <b>d</b> deletes it. Right-click also offers Rename and Delete.</li>
-<li><b>Right-click</b> on the document or <b>a</b> opens the toolbox.
+<li><b>Right-click</b> on the document or <b>a</b> opens the annotation toolbox.
 Hover over icons for their names. Use <b>hjkl</b> and <b>Enter</b> to choose a tool,
 and <b>x/Esc</b> to close the toolbox. <b>Esc</b> while reading returns to navigation.</li>
 <li>Select document text and choose <b>Highlight</b> to mark the selection.

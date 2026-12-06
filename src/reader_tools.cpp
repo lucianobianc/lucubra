@@ -1,13 +1,11 @@
 #include "reader_window.h"
 #include "reader_popups.h"
-#include "reader_search.h"
 #include "tabbed_reader_window.h"
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
 #include <QColorDialog>
 #include <QComboBox>
-#include <QDockWidget>
 #include <QFrame>
 #include <QGridLayout>
 #include <QMenu>
@@ -25,8 +23,6 @@ void ReaderWindow::createActions()
         const auto text = view_->selectedText();
         if (!text.isEmpty()) QApplication::clipboard()->setText(text);
     });
-    recentsAction_ = new QAction(QStringLiteral("Open recent…"), this);
-    connect(recentsAction_, &QAction::triggered, this, &ReaderWindow::showRecentFiles);
     twoPageAction_ = new QAction(QStringLiteral("Two-page view"), this);
     twoPageAction_->setCheckable(true);
     connect(twoPageAction_, &QAction::toggled, view_, &DocumentView::setTwoPageView);
@@ -72,14 +68,14 @@ void ReaderWindow::createAnnotationTools()
         });
         return action;
     };
-    navigateAction_ = addTool(QStringLiteral("Navigate [Esc]"), PageCanvas::Tool::Navigate, ReaderIcon::Navigate, 1, 0);
+    navigateAction_ = addTool(QStringLiteral("Navigate [Esc]"), PageCanvas::Tool::Navigate, ReaderIcon::Navigate, 0, 0);
     navigateAction_->setChecked(true);
-    addTool(QStringLiteral("Highlight"), PageCanvas::Tool::Highlight, ReaderIcon::Highlight, 1, 1);
-    addTool(QStringLiteral("Draw"), PageCanvas::Tool::Ink, ReaderIcon::Draw, 1, 2);
-    addTool(QStringLiteral("Text"), PageCanvas::Tool::Text, ReaderIcon::Text, 1, 3);
-    addTool(QStringLiteral("Eraser"), PageCanvas::Tool::Eraser, ReaderIcon::Eraser, 1, 4);
+    addTool(QStringLiteral("Highlight"), PageCanvas::Tool::Highlight, ReaderIcon::Highlight, 0, 1);
+    addTool(QStringLiteral("Draw"), PageCanvas::Tool::Ink, ReaderIcon::Draw, 0, 2);
+    addTool(QStringLiteral("Text"), PageCanvas::Tool::Text, ReaderIcon::Text, 0, 3);
+    addTool(QStringLiteral("Eraser"), PageCanvas::Tool::Eraser, ReaderIcon::Eraser, 0, 4);
     auto *color = new QAction(QStringLiteral("Color…"), this);
-    addButton(color, ReaderIcon::Color, 2, 0);
+    addButton(color, ReaderIcon::Color, 1, 0);
     annotationActions_.append(color);
     connect(color, &QAction::triggered, this, [this] {
         annotationMenu_->hide();
@@ -98,7 +94,7 @@ void ReaderWindow::createAnnotationTools()
     strokeSelector_->setToolTip(QStringLiteral("Stroke thickness"));
     strokeSelector_->setIconSize(QSize(24, 24));
     strokeSelector_->setCurrentIndex(1);
-    layout->addWidget(strokeSelector_, 2, 1, 1, 2);
+    layout->addWidget(strokeSelector_, 1, 1, 1, 2);
     connect(strokeSelector_, &QComboBox::currentIndexChanged, this, [this](int index) {
         view_->setPenWidth(index == 0 ? 0.002 : index == 1 ? 0.004 : 0.008);
         const auto name = strokeSelector_->itemData(index, Qt::AccessibleTextRole).toString();
@@ -108,49 +104,15 @@ void ReaderWindow::createAnnotationTools()
     auto *undoAction = new QAction(QStringLiteral("Undo"), this);
     undoAction->setShortcut(QKeySequence::Undo);
     addAction(undoAction);
-    addButton(undoAction, ReaderIcon::Undo, 2, 3);
+    addButton(undoAction, ReaderIcon::Undo, 1, 3);
     annotationActions_.append(undoAction);
     connect(undoAction, &QAction::triggered, this, [this] { annotationMenu_->hide(); undo(); });
     auto *save = new QAction(QStringLiteral("Save"), this);
     save->setShortcut(QKeySequence::Save);
     addAction(save);
-    addButton(save, ReaderIcon::Save, 2, 4);
+    addButton(save, ReaderIcon::Save, 1, 4);
     annotationActions_.append(save);
     connect(save, &QAction::triggered, this, [this] { annotationMenu_->hide(); saveAnnotations(true); });
-    auto *outline = outlineDock_->toggleViewAction();
-    outline->setText(QStringLiteral("Outline [Tab]"));
-    addButton(recentsAction_, ReaderIcon::Recents, 0, 0);
-    addButton(outline, ReaderIcon::Outline, 0, 1);
-    addButton(twoPageAction_, ReaderIcon::TwoPages, 0, 2);
-    addButton(helpAction_, ReaderIcon::Help, 0, 3);
-    auto *bookmarks = new QAction(QStringLiteral("Bookmarks [Ctrl+Tab]"), this);
-    addButton(bookmarks, ReaderIcon::Bookmarks, 3, 0);
-    connect(bookmarks, &QAction::triggered, this, [this] {
-        annotationMenu_->hide();
-        togglePanel(bookmarksDock_);
-        focusReader();
-    });
-    auto *add = new QAction(QStringLiteral("Add bookmark…"), this);
-    addButton(add, ReaderIcon::AddBookmark, 3, 1);
-    annotationActions_.append(add);
-    connect(add, &QAction::triggered, this, &ReaderWindow::promptBookmark);
-    auto *find = new QAction(QStringLiteral("Find text… [/]"), this);
-    addButton(find, ReaderIcon::Find, 3, 2);
-    connect(find, &QAction::triggered, this, [this] {
-        annotationMenu_->hide();
-        beginFind();
-    });
-    const auto addRotation = [this, addButton](const QString &title, ReaderIcon icon, int column, int turns) {
-        auto *action = new QAction(title, this);
-        addButton(action, icon, 3, column);
-        connect(action, &QAction::triggered, this, [this, turns] {
-            annotationMenu_->hide();
-            view_->rotatePages(turns);
-            focusReader();
-        });
-    };
-    addRotation(QStringLiteral("Rotate clockwise [r]"), ReaderIcon::RotateRight, 3, 1);
-    addRotation(QStringLiteral("Rotate counterclockwise [R]"), ReaderIcon::RotateLeft, 4, -1);
     auto *contents = new QWidgetAction(annotationMenu_);
     contents->setDefaultWidget(body);
     annotationMenu_->addAction(contents);

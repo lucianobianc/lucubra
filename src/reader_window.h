@@ -115,7 +115,6 @@ private:
     QLabel *position_;
     ReaderSearch *search_;
     QAction *navigateAction_;
-    QAction *recentsAction_;
     QAction *twoPageAction_;
     QAction *helpAction_;
     int page_ = 0;
