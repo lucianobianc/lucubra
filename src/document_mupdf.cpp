@@ -1,14 +1,10 @@
 #include "document_engine.h"
 #include "epub_outline.h"
+#include "mupdf_compat.h"
 #include <QFileInfo>
-#include <mupdf/fitz.h>
 #include <mupdf/pdf.h>
 #include <algorithm>
 #include <cmath>
-
-#if FZ_VERSION_MAJOR < 1 || (FZ_VERSION_MAJOR == 1 && FZ_VERSION_MINOR < 25)
-#error "The MuPDF backend requires MuPDF 1.25 or newer"
-#endif
 
 struct DocumentEngine::Impl {
     fz_context *context = nullptr;

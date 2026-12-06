@@ -57,9 +57,12 @@ interface. Dark, Sepia, and Burgundy also theme the interface and tab bar.
 ## Build
 
 Install a C++17 compiler, CMake, Ninja, pkg-config, Qt 6, and the development
-package for your selected document backend (MuPDF 1.25 or newer by default,
+package for your selected document backend (MuPDF 1.23 or newer by default,
 `libmupdf-dev` on Debian). Run `make test` to build and test, then `make install`
 to install in `~/.local`.
+
+Ubuntu 24.04 ships MuPDF as a static library without its link dependencies. Also install
+`libgumbo-dev libharfbuzz-dev libjbig2dec0-dev libjpeg-dev libmujs-dev libopenjp2-7-dev`.
 
 The document backend is selected at build time. MuPDF is the default.
 For an existing build directory, select it explicitly if Poppler was previously cached.
