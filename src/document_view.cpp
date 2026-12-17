@@ -179,6 +179,17 @@ void DocumentView::scrollSteps(int horizontal, int vertical)
     scrollBy(QPoint(qRound(horizontal * step), qRound(vertical * step)));
 }
 
+void DocumentView::centerHorizontally(int page)
+{
+    const auto row = std::find_if(rows_.cbegin(), rows_.cend(),
+        [page](const PageRow &row) { return page >= row.first && page < row.first + row.count; });
+    if (row == rows_.cend()) return;
+    const auto *first = pages_[row->first];
+    const auto *last = pages_[row->first + row->count - 1];
+    const int center = (first->x() + last->x() + last->width()) / 2;
+    horizontalScrollBar()->setValue(center - viewport()->width() / 2);
+}
+
 void DocumentView::scrollBy(QPoint distance)
 {
     horizontalScrollBar()->setValue(horizontalScrollBar()->value() + distance.x());

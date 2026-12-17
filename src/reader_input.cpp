@@ -55,6 +55,8 @@ bool ReaderWindow::handleKey(QObject *receiver, QKeyEvent *key)
             view_->setFocus();
             return true;
         }
+        // Home and End move within the panel's list, which handles them itself.
+        if (name == "<Home>" || name == "<End>") return false;
         if (panel->handleKey(name)) return true;
     }
     if (welcomeRecentList_ && welcomeRecentList_->isVisible() && !keymap_.isPending() && !editing &&

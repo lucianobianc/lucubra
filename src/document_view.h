@@ -25,6 +25,8 @@ public:
     // page at every zoom.
     void scrollSteps(int horizontal, int vertical);
     void scrollBy(QPoint distance);
+    // Scrolls sideways so the page, or its pair in two-page view, is centered.
+    void centerHorizontally(int page);
     void toggleJumpPosition();
     void followLink(const DocumentLink &link);
     void setZoom(double zoom);

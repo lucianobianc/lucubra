@@ -893,6 +893,54 @@ private slots:
         QApplication::sendEvent(view, &repeat);
         QCOMPARE(bar->value(), 4 * 96);
     }
+    void homeEndAndCenteringKeys() {
+        const auto path = directory_.filePath("home-end.pdf");
+        {
+            QPdfWriter writer(path);
+            QPainter painter(&writer);
+            for (int i = 0; i < 5; ++i) {
+                if (i) QVERIFY(writer.newPage());
+                painter.drawText(50, 80, QString("Page %1").arg(i + 1));
+            }
+        }
+        AppWindow window;
+        activate(window);
+        QVERIFY(window->openDocument(path));
+        auto *view = window->findChild<DocumentView *>();
+        QTest::keyClick(view, Qt::Key_End);
+        QCOMPARE(window->currentPage(), 4);
+        QTest::keyClick(view, Qt::Key_Home);
+        QCOMPARE(window->currentPage(), 0);
+        QTest::keyClicks(view, "3");
+        QTest::keyClick(view, Qt::Key_Home); // With a count, like 3gg.
+        QCOMPARE(window->currentPage(), 2);
+        // 0 centers the page after scrolling sideways at a high zoom.
+        perform(*window, "z 300");
+        auto *bar = view->horizontalScrollBar();
+        QVERIFY(bar->maximum() > 0);
+        bar->setValue(0);
+        QTest::keyClicks(view, "0");
+        const auto *page = view->pageCanvas(window->currentPage());
+        const int pageCenter = page->mapTo(view->viewport(), QPoint{}).x() + page->width() / 2;
+        QVERIFY(std::abs(pageCenter - view->viewport()->width() / 2) <= 1);
+        // A 0 after a digit is still part of a count.
+        perform(*window, "1G");
+        QTest::keyClicks(view, "10");
+        QTest::keyClick(view, Qt::Key_End);
+        QCOMPARE(window->currentPage(), 4); // Past the end, so the last page.
+        // In a focused panel, Home and End move within the list.
+        perform(*window, "b First");
+        perform(*window, "2G");
+        perform(*window, "b Second");
+        perform(*window, "B");
+        auto *list = window->findChild<QListWidget *>("bookmarksList");
+        QVERIFY(list->hasFocus());
+        QTest::keyClick(list, Qt::Key_End);
+        QCOMPARE(list->currentRow(), 1);
+        QTest::keyClick(list, Qt::Key_Home);
+        QCOMPARE(list->currentRow(), 0);
+        QCOMPARE(window->currentPage(), 1);
+    }
     void keymapResolvesSequencesAndContexts() {
         QStringList ran;
         Keymap keys;
@@ -1027,6 +1075,8 @@ private slots:
         QCOMPARE(name(Qt::Key_BraceRight, Qt::ShiftModifier, "}"), QString("}"));
         QCOMPARE(name(Qt::Key_Shift, Qt::ShiftModifier), QString());
         QCOMPARE(name(Qt::Key_C, Qt::ControlModifier), QString("<C-c>"));
+        QCOMPARE(name(Qt::Key_Home, Qt::NoModifier), QString("<Home>"));
+        QCOMPARE(keyLabel("<End>"), QString("End"));
         QCOMPARE(keyLabel("<C-Tab>"), QString("Ctrl+Tab"));
         QCOMPARE(keyLabel("<S-Space>"), QString("Shift+Space"));
         QCOMPARE(keyLabel("gg"), QString("gg"));

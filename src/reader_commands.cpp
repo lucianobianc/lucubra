@@ -66,13 +66,18 @@ void ReaderWindow::createKeymap()
     // In two-page view these move by pairs of pages.
     keys.addCounted("<Space>", "Next page", [this](int count) { movePages(times(count)); }).requireDocument();
     keys.addCounted("<S-Space>", "Previous page", [this](int count) { movePages(-times(count)); }).requireDocument();
-    keys.addCounted("gg", "First page; with a count, go to that page", [this](int count) {
+    const auto firstPage = [this](int count) {
         showPage(count > 0 ? std::min(count, document_.pageCount()) - 1 : 0);
-    }).withHint("first page");
-    keys.addCounted("G", "End of the document; with a count, go to that page, as in 42G", [this](int count) {
+    };
+    const auto endOfDocument = [this](int count) {
         if (count > 0) showPage(std::min(count, document_.pageCount()) - 1);
         else showPage(document_.pageCount() - 1, true);
-    });
+    };
+    keys.addCounted("gg", "First page; with a count, go to that page", firstPage).withHint("first page");
+    keys.addCounted("<Home>", "First page, like gg", firstPage);
+    keys.addCounted("G", "End of the document; with a count, go to that page, as in 42G", endOfDocument);
+    keys.addCounted("<End>", "End of the document, like G", endOfDocument);
+    keys.add("0", "Center the page horizontally", [this] { view_->centerHorizontally(page_); }).requireDocument();
     keys.addCounted("J", "Next outline section", [this](int count) {
         for (int i = 0; i < times(count) && moveSection(true); ++i) {}
     });

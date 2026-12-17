@@ -25,7 +25,8 @@ first is a count: `5j` scrolls five steps, `42G` goes to page 42 and `3gt` to ta
 | --- | --- |
 | `j` `k` `h` `l`, `d` `u` | Scroll, or move half a screen |
 | `Space`, `Shift+Space` | Next or previous page (a pair of pages in two-page view) |
-| `gg`, `G` | First page or end; with a count, that page |
+| `gg` or `Home`, `G` or `End` | First page or end; with a count, that page |
+| `0` | Center the page horizontally |
 | `J` `K`, `L` `H` | Next or previous section, next or previous chapter |
 | `f` | Link hints: type the letters shown over a link to follow it |
 | `''` | Back to the position before the last jump |

@@ -48,9 +48,12 @@ Scroll down or up half a screen.
 Next or previous page.
 In two-page view, the next or previous pair of pages.
 .TP
-.BR gg ", " G
+.BR gg " or " Home ", " G " or " End
 First page or end of the document.
 With a count, go to that page.
+.TP
+.B 0
+Center the page horizontally, or the pair of pages in two-page view.
 .TP
 .BR J ", " K
 Next or previous outline section.

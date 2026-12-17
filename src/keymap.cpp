@@ -13,6 +13,8 @@ QString namedKey(int key)
     case Qt::Key_Enter: return QStringLiteral("CR");
     case Qt::Key_Escape: return QStringLiteral("Esc");
     case Qt::Key_Backspace: return QStringLiteral("BS");
+    case Qt::Key_Home: return QStringLiteral("Home");
+    case Qt::Key_End: return QStringLiteral("End");
     default: return {};
     }
 }
